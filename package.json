@@ -37,7 +37,7 @@
     "netlify-cli": "^27.20.1",
     "sharp": "^0.35.5",
     "stylelint": "^17.15.0",
-    "stylelint-config-standard": "^40.0.0",
+    "stylelint-config-standard": "^41.1.0",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.0.5"
   },
