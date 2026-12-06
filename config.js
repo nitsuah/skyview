@@ -13,8 +13,9 @@ window.SKYVIEW_CONFIG = {
     },
 
     features: {
-        // Testimonials section - Enable when you have real client reviews
-        testimonials: false,
+        // Enabled as preparation for a later release. The section remains absent
+        // until its markup is restored and at least three real client reviews exist.
+        testimonials: true,
         
         // Client portal - Enable when ready to offer client file delivery
         clientPortal: false,
