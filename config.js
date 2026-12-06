@@ -14,9 +14,9 @@ window.SKYVIEW_CONFIG = {
 
     features: {
         // Testimonials section - Enable when you have real client reviews.
-        // Currently set to true as preparation for a later release when reviews
-        // are collected and the testimonials section markup is restored.
-        testimonials: true,
+        // Currently disabled until real client reviews are collected and the
+        // testimonials section markup is restored.
+        testimonials: false,
         
         // Client portal - Enable when ready to offer client file delivery
         clientPortal: false,
