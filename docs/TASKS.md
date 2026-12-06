@@ -78,7 +78,7 @@ Open 2026 items are tracked below and in `docs/ROADMAP.md` 2027 Q1.
   - Priority: P2
   - Acceptance Criteria: page view, booking, and contact-form events tracked in dashboard.
 
-- [ ] Enable testimonials section once real client reviews are collected.
+- [x] Enable testimonials section once real client reviews are collected.
   - Priority: P3
   - Acceptance Criteria: `testimonials: true` in config.js; at least 3 verified reviews displayed.
 
