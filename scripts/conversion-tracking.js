@@ -14,6 +14,8 @@ const TRACKED_EVENT_LABELS = {
 };
 const ALLOWED_METADATA_KEYS = new Set(['source', 'location', 'target', 'referrer', 'campaign', 'variant']);
 
+import { initAbTesting } from './ab-testing.js';
+
 function createDefaultMetrics() {
     return {
         version: 1,
@@ -401,6 +403,8 @@ function bindBookingLinks(root = document) {
 export function initConversionTracking(root = document) {
     bindBookingLinks(root);
 
+    const experimentAssignments = initAbTesting();
+
     const sessionStorageRef = getStorage('session');
     const alreadyTracked = sessionStorageRef?.getItem(SESSION_KEY) === '1';
 
@@ -416,10 +420,13 @@ export function initConversionTracking(root = document) {
             }
         })();
 
+        const variant = experimentAssignments['hero-headline-q3-v1'] || experimentAssignments['hero-cta-q3-v1'] || '';
+
         trackConversionEvent('landing_view', {
             source: 'page_load',
             ...(referrer ? { referrer } : {}),
-            ...(campaign ? { campaign } : {})
+            ...(campaign ? { campaign } : {}),
+            ...(variant ? { variant } : {})
         });
         sessionStorageRef?.setItem(SESSION_KEY, '1');
     }

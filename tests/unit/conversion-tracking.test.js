@@ -12,7 +12,18 @@ describe('conversion-tracking', () => {
 
         window.SKYVIEW_CONFIG = {
             features: { analytics: true },
-            analytics: { provider: 'plausible', domain: 'skyviewdynamics.com' }
+            analytics: { provider: 'plausible', domain: 'skyviewdynamics.com' },
+            experiments: {
+                enabled: true,
+                heroHeadline: {
+                    id: 'hero-headline-q3-v1',
+                    variants: { control: 'CINEMATIC DRONE SERVICES', treatment: 'CAPTURE THE EXTRAORDINARY' }
+                },
+                heroCta: {
+                    id: 'hero-cta-q3-v1',
+                    variants: { control: 'FIND AN OPERATOR', treatment: 'SEE WHAT WE CAN DO' }
+                }
+            }
         };
         window.plausible = vi.fn();
     });
@@ -21,6 +32,11 @@ describe('conversion-tracking', () => {
         vi.restoreAllMocks();
         delete window.plausible;
         delete window.SKYVIEW_CONFIG;
+    });
+
+    it('imports config with experiments enabled', async () => {
+        await import('../../config.js');
+        expect(window.SKYVIEW_CONFIG.experiments.enabled).toBe(true);
     });
 
     it('records a single landing view per browser session', async () => {
@@ -131,5 +147,38 @@ describe('conversion-tracking', () => {
         }));
         expect(metrics.events[0]).not.toHaveProperty('email');
         expect(metrics.events[0]).not.toHaveProperty('message');
+    });
+
+    it('initConversionTracking with experiments enabled gives tracked event contains variant key matching localStorage assignment', async () => {
+        localStorage.clear();
+        const { getConversionMetrics, initConversionTracking } = await import('../../scripts/conversion-tracking.js?test=' + Date.now());
+
+        initConversionTracking();
+
+        const metrics = getConversionMetrics();
+        const landingEvent = metrics.events.find(e => e.name === 'landing_view');
+        expect(landingEvent).toBeTruthy();
+        expect(landingEvent.variant).toBeDefined();
+        expect(['control', 'treatment']).toContain(landingEvent.variant);
+
+        const assignments = JSON.parse(localStorage.getItem('skyview:experiments:v1') || '{}');
+        expect(assignments['hero-headline-q3-v1']).toBeDefined();
+        const bucket = assignments['hero-headline-q3-v1'];
+        expect([0, 1]).toContain(bucket);
+        const variantKey = bucket === 0 ? 'control' : 'treatment';
+        expect(variantKey).toBe(landingEvent.variant);
+    });
+
+    it('forwardAnalyticsEvent called with variant in props when experiments enabled', async () => {
+        const { initConversionTracking } = await import('../../scripts/conversion-tracking.js?test=' + Date.now());
+
+        initConversionTracking();
+
+        expect(window.plausible).toHaveBeenCalled();
+        const call = window.plausible.mock.calls.find(c => c[0] === 'landing_view');
+        expect(call).toBeTruthy();
+        expect(call[1]).toHaveProperty('props');
+        expect(call[1].props).toHaveProperty('variant');
+        expect(['control', 'treatment']).toContain(call[1].props.variant);
     });
 });
