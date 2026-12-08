@@ -158,18 +158,38 @@ describe('conversion-tracking', () => {
         const metrics = getConversionMetrics();
         const landingEvent = metrics.events.find(e => e.name === 'landing_view');
         expect(landingEvent).toBeTruthy();
-        expect(landingEvent.variant).toBeDefined();
-        expect(['control', 'treatment']).toContain(landingEvent.variant);
+        expect(landingEvent.headlineVariant).toBeDefined();
+        expect(['control', 'treatment']).toContain(landingEvent.headlineVariant);
 
         const assignments = JSON.parse(localStorage.getItem('skyview:experiments:v1') || '{}');
         expect(assignments['hero-headline-q3-v1']).toBeDefined();
         const bucket = assignments['hero-headline-q3-v1'];
         expect([0, 1]).toContain(bucket);
         const variantKey = bucket === 0 ? 'control' : 'treatment';
-        expect(variantKey).toBe(landingEvent.variant);
+        expect(variantKey).toBe(landingEvent.headlineVariant);
     });
 
-    it('forwardAnalyticsEvent called with variant in props when experiments enabled', async () => {
+    it('initConversionTracking with experiments enabled tracks CTA variant separately', async () => {
+        localStorage.clear();
+        const { getConversionMetrics, initConversionTracking } = await import('../../scripts/conversion-tracking.js?test=' + Date.now());
+
+        initConversionTracking();
+
+        const metrics = getConversionMetrics();
+        const landingEvent = metrics.events.find(e => e.name === 'landing_view');
+        expect(landingEvent).toBeTruthy();
+        expect(landingEvent.ctaVariant).toBeDefined();
+        expect(['control', 'treatment']).toContain(landingEvent.ctaVariant);
+
+        const assignments = JSON.parse(localStorage.getItem('skyview:experiments:v1') || '{}');
+        expect(assignments['hero-cta-q3-v1']).toBeDefined();
+        const bucket = assignments['hero-cta-q3-v1'];
+        expect([0, 1]).toContain(bucket);
+        const variantKey = bucket === 0 ? 'control' : 'treatment';
+        expect(variantKey).toBe(landingEvent.ctaVariant);
+    });
+
+    it('forwardAnalyticsEvent called with headlineVariant and ctaVariant in props when experiments enabled', async () => {
         const { initConversionTracking } = await import('../../scripts/conversion-tracking.js?test=' + Date.now());
 
         initConversionTracking();
@@ -178,7 +198,9 @@ describe('conversion-tracking', () => {
         const call = window.plausible.mock.calls.find(c => c[0] === 'landing_view');
         expect(call).toBeTruthy();
         expect(call[1]).toHaveProperty('props');
-        expect(call[1].props).toHaveProperty('variant');
-        expect(['control', 'treatment']).toContain(call[1].props.variant);
+        expect(call[1].props).toHaveProperty('headlineVariant');
+        expect(call[1].props).toHaveProperty('ctaVariant');
+        expect(['control', 'treatment']).toContain(call[1].props.headlineVariant);
+        expect(['control', 'treatment']).toContain(call[1].props.ctaVariant);
     });
 });

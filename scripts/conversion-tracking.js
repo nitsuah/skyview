@@ -12,7 +12,7 @@ const TRACKED_EVENT_LABELS = {
     contact_submit: 'Contact sends',
     service_interest: 'Service interest'
 };
-const ALLOWED_METADATA_KEYS = new Set(['source', 'location', 'target', 'referrer', 'campaign', 'variant', 'headlineVariant', 'ctaVariant']);
+const ALLOWED_METADATA_KEYS = new Set(['source', 'location', 'target', 'referrer', 'campaign', 'headlineVariant', 'ctaVariant']);
 
 import { initAbTesting } from './ab-testing.js';
 
@@ -429,7 +429,7 @@ export function initConversionTracking(root = document) {
             source: 'page_load',
             ...(referrer ? { referrer } : {}),
             ...(campaign ? { campaign } : {}),
-            ...(headlineVariant ? { variant: headlineVariant, headlineVariant } : {}),
+            ...(headlineVariant ? { headlineVariant } : {}),
             ...(ctaVariant ? { ctaVariant } : {})
         });
         sessionStorageRef?.setItem(SESSION_KEY, '1');
