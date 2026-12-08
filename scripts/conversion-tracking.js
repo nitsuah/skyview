@@ -12,7 +12,7 @@ const TRACKED_EVENT_LABELS = {
     contact_submit: 'Contact sends',
     service_interest: 'Service interest'
 };
-const ALLOWED_METADATA_KEYS = new Set(['source', 'location', 'target', 'referrer', 'campaign', 'variant']);
+const ALLOWED_METADATA_KEYS = new Set(['source', 'location', 'target', 'referrer', 'campaign', 'variant', 'headlineVariant', 'ctaVariant']);
 
 import { initAbTesting } from './ab-testing.js';
 
@@ -150,7 +150,7 @@ export function csvCell(value) {
 
 export function exportMetricsCSV(metrics = getConversionMetrics()) {
     const rows = [
-        ['event', 'timestamp', 'page', 'source', 'location', 'target', 'referrer', 'campaign', 'variant'],
+        ['event', 'timestamp', 'page', 'source', 'location', 'target', 'referrer', 'campaign', 'variant', 'headlineVariant', 'ctaVariant'],
         ...metrics.events.map(evt => [
             evt.name,
             evt.timestamp,
@@ -160,7 +160,9 @@ export function exportMetricsCSV(metrics = getConversionMetrics()) {
             evt.target || '',
             evt.referrer || '',
             evt.campaign || '',
-            evt.variant || ''
+            evt.variant || '',
+            evt.headlineVariant || '',
+            evt.ctaVariant || ''
         ])
     ];
 
@@ -420,13 +422,15 @@ export function initConversionTracking(root = document) {
             }
         })();
 
-        const variant = experimentAssignments['hero-headline-q3-v1'] || experimentAssignments['hero-cta-q3-v1'] || '';
+        const headlineVariant = experimentAssignments['hero-headline-q3-v1'] || '';
+        const ctaVariant = experimentAssignments['hero-cta-q3-v1'] || '';
 
         trackConversionEvent('landing_view', {
             source: 'page_load',
             ...(referrer ? { referrer } : {}),
             ...(campaign ? { campaign } : {}),
-            ...(variant ? { variant } : {})
+            ...(headlineVariant ? { variant: headlineVariant, headlineVariant } : {}),
+            ...(ctaVariant ? { ctaVariant } : {})
         });
         sessionStorageRef?.setItem(SESSION_KEY, '1');
     }
