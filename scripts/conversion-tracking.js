@@ -422,15 +422,15 @@ export function initConversionTracking(root = document) {
             }
         })();
 
-        const headlineVariant = experimentAssignments['hero-headline-q3-v1'] || '';
-        const ctaVariant = experimentAssignments['hero-cta-q3-v1'] || '';
+        const headlineVariant = experimentAssignments['hero-headline-q3-v1'];
+        const ctaVariant = experimentAssignments['hero-cta-q3-v1'];
 
         trackConversionEvent('landing_view', {
             source: 'page_load',
             ...(referrer ? { referrer } : {}),
             ...(campaign ? { campaign } : {}),
-            ...(headlineVariant ? { headlineVariant } : {}),
-            ...(ctaVariant ? { ctaVariant } : {})
+            ...(headlineVariant && { headlineVariant }),
+            ...(ctaVariant && { ctaVariant })
         });
         sessionStorageRef?.setItem(SESSION_KEY, '1');
     }
