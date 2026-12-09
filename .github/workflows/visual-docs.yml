@@ -88,12 +88,13 @@ jobs:
         run: |
           set -euo pipefail
           # Determine BASE_SHA based on event type
-          if [ "${{ github.event_name }}" = "push" ]; then
+          EVENT_NAME="${{ github.event_name }}"
+          if [ "$EVENT_NAME" = "push" ]; then
             BASE_SHA="${{ github.event.before }}"
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             # For manual dispatch, compare against main
             BASE_SHA="$(git merge-base HEAD origin/main)"
-          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+          elif [ "$EVENT_NAME" = "pull_request" ]; then
             # For PR, compare against base branch
             BASE_SHA="${{ github.event.pull_request.base.sha }}"
           else
