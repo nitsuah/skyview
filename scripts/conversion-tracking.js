@@ -12,7 +12,9 @@ const TRACKED_EVENT_LABELS = {
     contact_submit: 'Contact sends',
     service_interest: 'Service interest'
 };
-const ALLOWED_METADATA_KEYS = new Set(['source', 'location', 'target', 'referrer', 'campaign', 'variant']);
+const ALLOWED_METADATA_KEYS = new Set(['source', 'location', 'target', 'referrer', 'campaign', 'headlineVariant', 'ctaVariant']);
+
+import { initAbTesting } from './ab-testing.js';
 
 function createDefaultMetrics() {
     return {
@@ -148,7 +150,7 @@ export function csvCell(value) {
 
 export function exportMetricsCSV(metrics = getConversionMetrics()) {
     const rows = [
-        ['event', 'timestamp', 'page', 'source', 'location', 'target', 'referrer', 'campaign', 'variant'],
+        ['event', 'timestamp', 'page', 'source', 'location', 'target', 'referrer', 'campaign', 'variant', 'headlineVariant', 'ctaVariant'],
         ...metrics.events.map(evt => [
             evt.name,
             evt.timestamp,
@@ -158,7 +160,9 @@ export function exportMetricsCSV(metrics = getConversionMetrics()) {
             evt.target || '',
             evt.referrer || '',
             evt.campaign || '',
-            evt.variant || ''
+            evt.variant || '',
+            evt.headlineVariant || '',
+            evt.ctaVariant || ''
         ])
     ];
 
@@ -401,6 +405,8 @@ function bindBookingLinks(root = document) {
 export function initConversionTracking(root = document) {
     bindBookingLinks(root);
 
+    const experimentAssignments = initAbTesting();
+
     const sessionStorageRef = getStorage('session');
     const alreadyTracked = sessionStorageRef?.getItem(SESSION_KEY) === '1';
 
@@ -416,10 +422,15 @@ export function initConversionTracking(root = document) {
             }
         })();
 
+        const headlineVariant = experimentAssignments['hero-headline-q3-v1'];
+        const ctaVariant = experimentAssignments['hero-cta-q3-v1'];
+
         trackConversionEvent('landing_view', {
             source: 'page_load',
             ...(referrer ? { referrer } : {}),
-            ...(campaign ? { campaign } : {})
+            ...(campaign ? { campaign } : {}),
+            ...(headlineVariant && { headlineVariant }),
+            ...(ctaVariant && { ctaVariant })
         });
         sessionStorageRef?.setItem(SESSION_KEY, '1');
     }
