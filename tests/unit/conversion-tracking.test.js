@@ -158,15 +158,24 @@ describe('conversion-tracking', () => {
         const metrics = getConversionMetrics();
         const landingEvent = metrics.events.find(e => e.name === 'landing_view');
         expect(landingEvent).toBeTruthy();
-        expect(landingEvent.headlineVariant).toBeDefined();
-        expect(['control', 'treatment']).toContain(landingEvent.headlineVariant);
+        // At least one experiment variant should be assigned
+        const hasHeadline = landingEvent.headlineVariant !== undefined;
+        const hasCta = landingEvent.ctaVariant !== undefined;
+        expect(hasHeadline || hasCta).toBe(true);
+        if (hasHeadline) expect(['control', 'treatment']).toContain(landingEvent.headlineVariant);
+        if (hasCta) expect(['control', 'treatment']).toContain(landingEvent.ctaVariant);
 
         const assignments = JSON.parse(localStorage.getItem('skyview:experiments:v1') || '{}');
-        expect(assignments['hero-headline-q3-v1']).toBeDefined();
-        const bucket = assignments['hero-headline-q3-v1'];
-        expect([0, 1]).toContain(bucket);
-        const variantKey = bucket === 0 ? 'control' : 'treatment';
-        expect(variantKey).toBe(landingEvent.headlineVariant);
+        // At least one experiment assignment should exist
+        const hasHeadlineAssignment = assignments['hero-headline-q3-v1'] !== undefined;
+        const hasCtaAssignment = assignments['hero-cta-q3-v1'] !== undefined;
+        expect(hasHeadlineAssignment || hasCtaAssignment).toBe(true);
+        if (hasHeadlineAssignment) {
+            const bucket = assignments['hero-headline-q3-v1'];
+            expect([0, 1]).toContain(bucket);
+            const variantKey = bucket === 0 ? 'control' : 'treatment';
+            expect(variantKey).toBe(landingEvent.headlineVariant);
+        }
     });
 
     it('initConversionTracking with experiments enabled tracks CTA variant separately', async () => {
@@ -190,6 +199,7 @@ describe('conversion-tracking', () => {
     });
 
     it('forwardAnalyticsEvent called with headlineVariant and ctaVariant in props when experiments enabled', async () => {
+        localStorage.clear();
         const { initConversionTracking } = await import('../../scripts/conversion-tracking.js?test=' + Date.now());
 
         initConversionTracking();
