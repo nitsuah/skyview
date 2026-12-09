@@ -2,8 +2,29 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-const sharpModule = await import(process.env.VISUAL_DIFF_SHARP_MODULE || 'sharp');
-const sharp = sharpModule.default;
+let sharp;
+try {
+  const sharpModule = await import(process.env.VISUAL_DIFF_SHARP_MODULE || 'sharp');
+  sharp = sharpModule.default;
+} catch (e) {
+  // Try alternative paths for sharp
+  const paths = [
+    process.env.VISUAL_DIFF_SHARP_MODULE,
+    process.env.VISUAL_DIFF_SHARP_MODULE?.replace('/lib/index.js', ''),
+    'sharp'
+  ].filter(Boolean);
+  let lastError;
+  for (const p of paths) {
+    try {
+      const sharpModule = await import(p);
+      sharp = sharpModule.default;
+      break;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  if (!sharp) throw lastError || new Error('sharp module not found');
+}
 
 function arg(name, fallback) {
   const i = process.argv.indexOf('--' + name);
