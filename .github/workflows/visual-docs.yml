@@ -101,7 +101,17 @@ jobs:
             BASE_SHA="$(git rev-parse HEAD^)"
           fi
           if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
-            BASE_SHA="$(git rev-parse HEAD^)"
+            git rev-parse --verify HEAD^ >/dev/null 2>&1 && BASE_SHA="$(git rev-parse HEAD^)" || BASE_SHA=""
+          fi
+          # Handle empty BASE_SHA (new branch with no parent): skip baseline, treat as all-new images
+          if [ -z "$BASE_SHA" ]; then
+            echo "No baseline commit (new branch); skipping diff baseline"
+            mkdir -p "$RUNNER_TEMP/visual-before" "$RUNNER_TEMP/visual-after" "$RUNNER_TEMP/visual-diff-runtime"
+            [ ! -d docs/screenshots ] || { mkdir -p "$RUNNER_TEMP/visual-after/docs"; cp -R docs/screenshots "$RUNNER_TEMP/visual-after/docs/screenshots"; }
+            [ ! -d docs/diagrams ] || { mkdir -p "$RUNNER_TEMP/visual-after/docs"; cp -R docs/diagrams "$RUNNER_TEMP/visual-after/docs/diagrams"; }
+            npm install --prefix "$RUNNER_TEMP/visual-diff-runtime" --no-save --no-package-lock sharp@0.35.5
+            VISUAL_DIFF_SHARP_MODULE="$RUNNER_TEMP/visual-diff-runtime/node_modules/sharp/lib/index.js" node scripts/visual-diff.mjs --before "$RUNNER_TEMP/visual-before" --after "$RUNNER_TEMP/visual-after" --out "$RUNNER_TEMP/visual-review"
+            exit 0
           fi
           # Validate BASE_SHA is a valid commit
           if ! git cat-file -t "$BASE_SHA" >/dev/null 2>&1; then
