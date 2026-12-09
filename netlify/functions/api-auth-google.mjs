@@ -100,19 +100,16 @@ export async function googleCallback(req, url) {
       SELECT id, email, role, name, active, email_verified, session_version FROM users WHERE email = ${email.toLowerCase().trim()}
     `
     if (existing) {
-      if (existing.email_verified) {
-        await sql`UPDATE users SET google_id = ${google_id}, email_verified = true WHERE id = ${existing.id}`
-      } else {
-        // Unverified local account: its password may belong to whoever registered first. Drop it.
-        // Bumping the session version also signs out every session the old password opened.
-        const [bumped] = await sql`
-          UPDATE users SET google_id = ${google_id}, email_verified = true, password_hash = NULL,
-            session_version = session_version + 1
-          WHERE id = ${existing.id}
-          RETURNING session_version
-        `
-        existing.session_version = bumped?.session_version ?? existing.session_version
-      }
+      // Email-verified or unverified local account linked via Google:
+      // the existing password may belong to whoever registered this email
+      // before the true owner. Invalidate it and bump session_version.
+      const [bumped] = await sql`
+        UPDATE users SET google_id = ${google_id}, email_verified = true, password_hash = NULL,
+          session_version = session_version + 1
+        WHERE id = ${existing.id}
+        RETURNING session_version
+      `
+      existing.session_version = bumped?.session_version ?? existing.session_version
       user = existing
     } else {
       const [created] = await sql`

@@ -44,6 +44,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -88,6 +89,11 @@ jobs:
           set -euo pipefail
           BASE_SHA="${{ github.event.before }}"
           if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then BASE_SHA="$(git rev-parse HEAD^)"; fi
+          # Validate BASE_SHA is a valid commit
+          if ! git cat-file -t "$BASE_SHA" >/dev/null 2>&1; then
+            echo "::error::BASE_SHA '$BASE_SHA' is not a valid commit"
+            exit 1
+          fi
           mkdir -p "$RUNNER_TEMP/visual-before" "$RUNNER_TEMP/visual-after" "$RUNNER_TEMP/visual-diff-runtime"
           git archive "$BASE_SHA" docs/screenshots docs/diagrams 2>/dev/null | tar -x -C "$RUNNER_TEMP/visual-before" || true
           [ ! -d docs/screenshots ] || { mkdir -p "$RUNNER_TEMP/visual-after/docs"; cp -R docs/screenshots "$RUNNER_TEMP/visual-after/docs/screenshots"; }
@@ -97,12 +103,14 @@ jobs:
         env:
           VISUAL_BASE_SHA: ${{ github.event.before }}
           VISUAL_BROWSER: chromium
+          VISUAL_VIEWPORT: 1280x720
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
           name: visual-review
           path: ${{ runner.temp }}/visual-review/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
 
       - name: Save regenerated files
@@ -134,6 +142,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

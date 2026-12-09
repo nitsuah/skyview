@@ -56,12 +56,13 @@ describe('google callback linking an existing local account', () => {
     expect(statements.some((s) => s.includes('session_version = session_version + 1'))).toBe(true);
   });
 
-  it('keeps the password of an already verified local account', async () => {
+  it('clears the password and bumps session_version even for a verified local account when linking via Google', async () => {
     stub({ ...base, email_verified: true });
     const res = await callback();
     expect(res.status).toBe(302);
     expect(statements.some((s) => s.includes('UPDATE users') && s.includes('google_id'))).toBe(true);
     expect(statements.some((s) => s.includes('UPDATE users') && s.includes('email_verified'))).toBe(true);
-    expect(statements.some((s) => s.includes('password_hash = NULL'))).toBe(false);
+    expect(statements.some((s) => s.includes('password_hash = NULL'))).toBe(true);
+    expect(statements.some((s) => s.includes('session_version = session_version + 1'))).toBe(true);
   });
 });

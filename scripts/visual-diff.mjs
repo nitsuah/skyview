@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/* eslint-disable prettier/prettier */
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -35,6 +34,10 @@ function hash(data) { return createHash('sha256').update(data).digest('hex'); }
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+function encodeUrlComponent(s) {
+  return encodeURIComponent(String(s)).replace(/[!'()*]/g, (c) =>
+    ({ '!': '%21', "'": '%27', '(': '%28', ')': '%29', '*': '%2A' })[c]);
 }
 function regions(mask, width, height) {
   const seen = new Uint8Array(mask.length), stack = [], result = [];
@@ -75,7 +78,25 @@ for (const name of names) {
   const row = { name, status: 'unchanged', classification: 'GREEN' };
   if (!oldExists && newExists) {
     row.status = 'new'; row.classification = 'AMBER';
-    row.reason = 'New image requires human review.'; amber = true; results.push(row); continue;
+    row.reason = 'New image requires human review.';
+    // Try to decode and write preview for new image
+    const newBytes = fs.readFileSync(path.join(afterDir, name));
+    let newImage;
+    try {
+      newImage = await sharp(newBytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    } catch (e) {
+      row.status = 'invalid'; row.classification = 'RED';
+      row.reason = 'Unable to decode new image: ' + e.message; red = true; results.push(row); continue;
+    }
+    const width = newImage.info.width, height = newImage.info.height;
+    const basename = name.split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+    const fullNameHash = hash(name).slice(0, 12);
+    const stem = fullNameHash + '-' + basename;
+    const dir = path.join(outDir, 'images');
+    await sharp(newBytes).png().toFile(path.join(dir, stem + '.after.png'));
+    row.width = width; row.height = height;
+    row.gallery = ['after'].map((x) => 'images/' + stem + '.' + x + '.png');
+    amber = true; results.push(row); continue;
   }
   if (oldExists && !newExists) {
     row.status = 'missing'; row.classification = 'RED';
@@ -85,6 +106,29 @@ for (const name of names) {
   const newBytes = fs.readFileSync(path.join(afterDir, name));
   row.beforeSha256 = hash(oldBytes); row.afterSha256 = hash(newBytes);
   if (row.beforeSha256 === row.afterSha256) {
+    // Byte-identical: decode to validate and include preview
+    let oldImage, newImage;
+    try {
+      oldImage = await sharp(oldBytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      newImage = await sharp(newBytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    } catch (e) {
+      row.status = 'invalid'; row.classification = 'RED';
+      row.reason = 'Unable to decode image: ' + e.message; red = true; results.push(row); continue;
+    }
+    // Validate dimensions match between old and new (should be true for byte-identical)
+    if (oldImage.info.width !== newImage.info.width || oldImage.info.height !== newImage.info.height) {
+      row.status = 'invalid'; row.classification = 'RED';
+      row.reason = 'Byte-identical files have different dimensions after decode'; red = true; results.push(row); continue;
+    }
+    const width = oldImage.info.width, height = oldImage.info.height;
+    const basename = name.split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+    const fullNameHash = hash(name).slice(0, 12);
+    const stem = fullNameHash + '-' + basename;
+    const dir = path.join(outDir, 'images');
+    await sharp(oldBytes).png().toFile(path.join(dir, stem + '.before.png'));
+    await sharp(newBytes).png().toFile(path.join(dir, stem + '.after.png'));
+    row.width = width; row.height = height;
+    row.gallery = ['before', 'after', 'diff', 'annotated'].map((x) => 'images/' + stem + '.' + x + '.png');
     row.reason = 'Byte-identical.'; results.push(row); continue;
   }
   let oldImage, newImage;
@@ -100,6 +144,15 @@ for (const name of names) {
     row.status = 'dimensions-changed'; row.classification = 'AMBER';
     row.beforeDimensions = { width, height };
     row.afterDimensions = { width: newImage.info.width, height: newImage.info.height };
+    // Write previews for dimension-changed images
+    const basename = name.split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+    const fullNameHash = hash(name).slice(0, 12);
+    const stem = fullNameHash + '-' + basename;
+    const dir = path.join(outDir, 'images');
+    await sharp(oldBytes).png().toFile(path.join(dir, stem + '.before.png'));
+    await sharp(newBytes).png().toFile(path.join(dir, stem + '.after.png'));
+    row.width = width; row.height = height;
+    row.gallery = ['before', 'after'].map((x) => 'images/' + stem + '.' + x + '.png');
     row.reason = 'Image dimensions changed; review required.';
     amber = true; results.push(row); continue;
   }
@@ -117,7 +170,8 @@ for (const name of names) {
   }
   const boxes = regions(mask, width, height);
   const basename = name.split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
-  const stem = /[\\/]/.test(name) ? hash(name).slice(0, 12) + '-' + basename : basename;
+  const fullNameHash = hash(name).slice(0, 12);
+  const stem = fullNameHash + '-' + basename;
   const dir = path.join(outDir, 'images');
   await sharp(oldBytes).png().toFile(path.join(dir, stem + '.before.png'));
   await sharp(newBytes).png().toFile(path.join(dir, stem + '.after.png'));
@@ -170,9 +224,11 @@ const report = {
 };
 fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2) + '\n');
 const rows = results.map((r) => {
-  const imgs = (r.gallery || []).map((src) =>
-    '<figure><img loading="lazy" src="' + src + '" alt="' + esc(src) +
-    '"><figcaption>' + esc(src.split('.').slice(-2, -1)[0]) + '</figcaption></figure>').join('');
+  const imgs = (r.gallery || []).map((src) => {
+    const encodedSrc = encodeUrlComponent(src);
+    return '<figure><img loading="lazy" src="' + encodedSrc + '" alt="' + esc(src) +
+      '"><figcaption>' + esc(src.split('.').slice(-2, -1)[0]) + '</figcaption></figure>';
+  }).join('');
   const boxes = (r.regions || []).slice(0, 15).map((b) =>
     b.x + ',' + b.y + ' ' + b.width + 'x' + b.height + ' (' + b.pixels + 'px)').join('<br>');
   return '<tr><td>' + esc(r.name) + '</td><td>' + r.status + '</td><td>' +
