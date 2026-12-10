@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add CI: visual diff generates pixel heatmaps, annotated regions and provenance for visual-docs runs.
 - CI: attach visual-diff review artifacts with before/after renders, pixel heatmaps, annotated regions and provenance to generated visual-docs runs.
+- Deps: `stylelint` 18 with `stylelint-config-standard` 41 (#320).
+- CI: add PR-triggered Semgrep and Gitleaks checks using the shared reusable workflow, plus weekly full-history scans and manual dispatch.
 
 - Config: keep the testimonials flag enabled as a preparation setting; actual section display remains blocked on restored markup and at least three verified reviews.
 

@@ -77,7 +77,7 @@ window.SKYVIEW_CONFIG = {
 
     // A/B experiment configuration — set enabled: true to activate
     experiments: {
-        enabled: false,
+        enabled: true,
         heroHeadline: {
             id: 'hero-headline-q3-v1',
             variants: {
