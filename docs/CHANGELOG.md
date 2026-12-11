@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Pages: pin the showcase `expand.js` script to an immutable commit with a subresource integrity hash.
 - Deps: `stylelint` 18 with `stylelint-config-standard` 41 (#320).
 - CI: add PR-triggered Semgrep and Gitleaks checks using the shared reusable workflow, plus weekly full-history scans and manual dispatch.
 
