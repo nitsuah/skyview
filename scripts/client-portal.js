@@ -227,26 +227,26 @@
         });
     });
 
-    // Auto-fill from URL (email link flow): #code= first, then ?code= for legacy
+    // Auto-fill from URL (email link flow): non-empty #code= first, then ?code= for legacy.
+    // Both forms are always stripped from the address bar and current history entry.
     var codeFromUrl = null;
     var hashParams = new URLSearchParams(window.location.hash.slice(1));
-    if (hashParams.has('code')) {
-        codeFromUrl = hashParams.get('code');
+    var searchParams = new URLSearchParams(window.location.search);
+    var hashCode = hashParams.get('code');
+    var queryCode = searchParams.get('code');
+    if (hashCode) {
+        codeFromUrl = hashCode;
+    } else if (queryCode) {
+        codeFromUrl = queryCode;
+    }
+    if (hashParams.has('code') || searchParams.has('code')) {
         hashParams.delete('code');
+        searchParams.delete('code');
+        var newSearch = searchParams.toString() ? '?' + searchParams.toString() : '';
         var newHash = hashParams.toString() ? '#' + hashParams.toString() : '';
         try {
-            window.history.replaceState(null, '', window.location.pathname + window.location.search + newHash);
+            window.history.replaceState(null, '', window.location.pathname + newSearch + newHash);
         } catch { /* ignore history errors */ }
-    } else {
-        var searchParams = new URLSearchParams(window.location.search);
-        if (searchParams.has('code')) {
-            codeFromUrl = searchParams.get('code');
-            searchParams.delete('code');
-            var newSearch = searchParams.toString() ? '?' + searchParams.toString() : '';
-            try {
-                window.history.replaceState(null, '', window.location.pathname + newSearch + window.location.hash);
-            } catch { /* ignore history errors */ }
-        }
     }
     if (codeFromUrl) {
         document.getElementById('accessCode').value = codeFromUrl;
