@@ -40,6 +40,7 @@ Open 2026 items are tracked below and in `docs/ROADMAP.md` 2027 Q1.
   - Priority: P3
 
 - [ ] Build a real per-client storage backend for the client portal.
+  - Tracks advisory GHSA-33vq-w39r-53w7 (download links redirect to the public gallery). Needs owner: a private store (e.g. Netlify Blobs) and per-client manifests; harmless while only public demo imagery is served.
   - Priority: P2
   - Context: today's demo files live under `/assets/gallery`, the site's own public marketing gallery (already served statically with no auth), so the signed-link flow (`generateSignedDownloadToken`) doesn't yet demonstrate real access control end-to-end. The manifest itself is also a single shared demo manifest, not per-client, and bulk ZIP download is a placeholder. See `docs/CLIENT_PORTAL.md`.
   - Acceptance Criteria: delivered files live outside any statically-published directory (served as bytes, or via a private-bucket presigned URL) and the manifest is scoped per client.

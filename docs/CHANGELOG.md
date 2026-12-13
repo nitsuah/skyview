@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Bugbash 2026-12-13: re-validated nine open security advisories against `main`. Eight are already fixed with regression tests (#236, #237, #240, #241, #246, #247, #248); the portal download redirect (GHSA-33vq-w39r-53w7) stays open as the tracked per-client storage task in `docs/TASKS.md`. No code change was needed.
 - Add handler-level regressions proving pending bookings cannot be completed by clients and booking totals are calculated from verified operator rates, ignoring client-supplied amounts.
 
 ### Changed
