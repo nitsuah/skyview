@@ -39,6 +39,20 @@ describe('client portal ?code= handling', () => {
     expect(window.location.hash).toBe('#top');
   });
 
+  it('prefers a fragment code, strips both forms, and keeps other fragment segments verbatim', async () => {
+    await loadPortalScript('?code=QUERY.' + future + '.aaaa&utm_source=mail', '#code=Y2xpZW50.' + future + '.abcdef&top');
+    expect(document.getElementById('accessCode').value).toBe('Y2xpZW50.' + future + '.abcdef');
+    expect(window.location.search).toBe('?utm_source=mail');
+    expect(window.location.hash).toBe('#top');
+  });
+
+  it('falls back to the query code when the fragment code is empty', async () => {
+    await loadPortalScript('?code=Y2xpZW50.' + future + '.abcdef', '#code=');
+    expect(document.getElementById('accessCode').value).toBe('Y2xpZW50.' + future + '.abcdef');
+    expect(window.location.search).toBe('');
+    expect(window.location.hash).toBe('');
+  });
+
   it('also strips an expired code', async () => {
     await loadPortalScript('?code=Y2xpZW50.1.abcdef');
     expect(window.location.search).toBe('');

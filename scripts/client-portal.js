@@ -227,19 +227,45 @@
         });
     });
 
-    // Auto-fill from URL param (email link flow)
-    var urlParams = new URLSearchParams(window.location.search);
-    var codeFromUrl = urlParams.get('code');
-    if (codeFromUrl) {
-        // Drop the code from the address bar and history entry before anything else.
-        urlParams.delete('code');
-        var remainingQuery = urlParams.toString();
+    // Auto-fill from URL (email link flow): non-empty #code= first, then ?code= for legacy.
+    // Both forms are always stripped from the address bar and current history entry.
+    var codeFromUrl = null;
+    var hashParams = new URLSearchParams(window.location.hash.slice(1));
+    var searchParams = new URLSearchParams(window.location.search);
+    var hashCode = hashParams.get('code');
+    var queryCode = searchParams.get('code');
+    if (hashCode) {
+        codeFromUrl = hashCode;
+    } else if (queryCode) {
+        codeFromUrl = queryCode;
+    }
+    var hashHasCode = hashParams.has('code');
+    var searchHasCode = searchParams.has('code');
+    // Drop only the code=... segments from the raw string, so other segments (e.g. #top) stay byte-for-byte.
+    var stripCode = function (raw) {
+        return raw.split('&').filter(function (seg) {
+            var key = seg.split('=')[0];
+            try { key = decodeURIComponent(key.replace(/\+/g, ' ')); } catch { /* keep raw key */ }
+            return key !== 'code';
+        }).join('&');
+    };
+    if (hashHasCode || searchHasCode) {
+        var newSearch = window.location.search;
+        var newHash = window.location.hash;
+        if (searchHasCode) {
+            var keptSearch = stripCode(newSearch.slice(1));
+            newSearch = keptSearch ? '?' + keptSearch : '';
+        }
+        if (hashHasCode) {
+            var keptHash = stripCode(newHash.slice(1));
+            newHash = keptHash ? '#' + keptHash : '';
+        }
         try {
-            window.history.replaceState(null, '', window.location.pathname + (remainingQuery ? '?' + remainingQuery : '') + window.location.hash);
+            window.history.replaceState(null, '', window.location.pathname + newSearch + newHash);
         } catch { /* ignore history errors */ }
+    }
+    if (codeFromUrl) {
         document.getElementById('accessCode').value = codeFromUrl;
-        // Prefill only: the code is spent when the visitor clicks, not on page
-        // load, so link previews and mail scanners cannot use it up.
         if (isTokenExpired(codeFromUrl)) {
             showError('This access link has expired. Please contact us to request a new one.');
         } else {

@@ -49,7 +49,7 @@ console.log(`Expires: ${expiryDate.toDateString()} (${days} days)`);
 console.log(`Token:   ${token}`);
 console.log('');
 console.log('Portal URL:');
-console.log(`  https://skyviewdynamics.com/pages/client-portal.html?code=${encodeURIComponent(token)}`);
+console.log(`  https://skyviewdynamics.com/pages/client-portal.html#code=${encodeURIComponent(token)}`);
 console.log('');
 console.log('NOTE: PORTAL_SALT must match the value set in the Netlify site environment');
 console.log('      variables — otherwise this token will fail server-side verification.');
