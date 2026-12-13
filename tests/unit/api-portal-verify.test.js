@@ -80,4 +80,14 @@ describe('portal access code single use', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect((await verify(generatePortalToken('client-1', 30, SALT))).status).toBe(503);
   });
+
+  it('generatePortalToken output format unchanged (regression guard)', async () => {
+    const token = generatePortalToken('client-1', 30, SALT);
+    expect(token).toMatch(/^[a-zA-Z0-9]+\.[0-9]+\.[a-f0-9]{64}$/);
+    const [clientIdB64, expiry, sig] = token.split('.');
+    // clientId is base64url encoded
+    expect(Buffer.from(clientIdB64, 'base64url').toString()).toBe('client-1');
+    expect(Number(expiry)).toBeGreaterThan(Date.now() / 1000);
+    expect(sig).toHaveLength(64);
+  });
 });
