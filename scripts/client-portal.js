@@ -239,11 +239,20 @@
     } else if (queryCode) {
         codeFromUrl = queryCode;
     }
-    if (hashParams.has('code') || searchParams.has('code')) {
-        hashParams.delete('code');
-        searchParams.delete('code');
-        var newSearch = searchParams.toString() ? '?' + searchParams.toString() : '';
-        var newHash = hashParams.toString() ? '#' + hashParams.toString() : '';
+    var hashHasCode = hashParams.has('code');
+    var searchHasCode = searchParams.has('code');
+    if (hashHasCode || searchHasCode) {
+        // Rebuild only the part that carried a code, so an unrelated hash like #top is kept verbatim.
+        var newSearch = window.location.search;
+        var newHash = window.location.hash;
+        if (searchHasCode) {
+            searchParams.delete('code');
+            newSearch = searchParams.toString() ? '?' + searchParams.toString() : '';
+        }
+        if (hashHasCode) {
+            hashParams.delete('code');
+            newHash = hashParams.toString() ? '#' + hashParams.toString() : '';
+        }
         try {
             window.history.replaceState(null, '', window.location.pathname + newSearch + newHash);
         } catch { /* ignore history errors */ }
