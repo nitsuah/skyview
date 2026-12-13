@@ -241,17 +241,24 @@
     }
     var hashHasCode = hashParams.has('code');
     var searchHasCode = searchParams.has('code');
+    // Drop only the code=... segments from the raw string, so other segments (e.g. #top) stay byte-for-byte.
+    var stripCode = function (raw) {
+        return raw.split('&').filter(function (seg) {
+            var key = seg.split('=')[0];
+            try { key = decodeURIComponent(key.replace(/\+/g, ' ')); } catch { /* keep raw key */ }
+            return key !== 'code';
+        }).join('&');
+    };
     if (hashHasCode || searchHasCode) {
-        // Rebuild only the part that carried a code, so an unrelated hash like #top is kept verbatim.
         var newSearch = window.location.search;
         var newHash = window.location.hash;
         if (searchHasCode) {
-            searchParams.delete('code');
-            newSearch = searchParams.toString() ? '?' + searchParams.toString() : '';
+            var keptSearch = stripCode(newSearch.slice(1));
+            newSearch = keptSearch ? '?' + keptSearch : '';
         }
         if (hashHasCode) {
-            hashParams.delete('code');
-            newHash = hashParams.toString() ? '#' + hashParams.toString() : '';
+            var keptHash = stripCode(newHash.slice(1));
+            newHash = keptHash ? '#' + keptHash : '';
         }
         try {
             window.history.replaceState(null, '', window.location.pathname + newSearch + newHash);
