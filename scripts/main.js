@@ -2,7 +2,6 @@
 import { initMobileMenu } from './mobile-menu.js';
 import { initSmoothScroll } from './smooth-scroll.js';
 import { initGalleryLightbox } from './gallery.js';
-import { initFormHandling } from './form.js';
 import { initScrollEffects, initAnimationStates } from './scroll-effects.js';
 import { initParallax } from './parallax.js';
 import { loadGallery } from './gallery-loader-v2.js';
@@ -21,7 +20,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     initAbTesting();
     initConversionTracking();
     initDroneCursor();
-    initFormHandling();
 
     // Load dynamic content
     await loadGallery();
