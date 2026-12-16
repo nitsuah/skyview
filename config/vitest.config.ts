@@ -13,7 +13,6 @@ export default defineConfig({
                 'scripts/portal-token.js', // Node.js CLI; signing logic itself is covered via netlify/functions/utils/portal.js in tests/unit/portal-token.test.js
                 'scripts/conversion-tracking.js', // Better validated through integration flows
                 'scripts/drone-cursor.js', // Visual polish validated via browser behavior
-                'scripts/form.js', // Form flow covered in integration/e2e checks
                 'scripts/gallery-loader-v2.js', // Runtime DOM-heavy module covered via browser tests
                 'scripts/interactive-polish.js', // Visual polish validated via browser behavior
                 'scripts/gallery.js', // Lightbox interaction tested via browser behavior
