@@ -130,20 +130,20 @@ describe('conversion-tracking', () => {
         });
     });
 
-    it('sanitizes contact-submit metadata so no PII is persisted', async () => {
+    it('sanitizes service-interest metadata so no PII is persisted', async () => {
         const { getConversionMetrics, trackConversionEvent } = await import('../../scripts/conversion-tracking.js?test=' + Date.now());
 
-        trackConversionEvent('contact_submit', {
-            source: 'contact_form',
+        trackConversionEvent('service_interest', {
+            source: 'service_card',
             email: 'person@example.com',
             message: 'Need a quote for my event'
         });
 
         const metrics = getConversionMetrics();
-        expect(metrics.totals.contact_submit).toBe(1);
+        expect(metrics.totals.service_interest).toBe(1);
         expect(metrics.events[0]).toEqual(expect.objectContaining({
-            name: 'contact_submit',
-            source: 'contact_form'
+            name: 'service_interest',
+            source: 'service_card'
         }));
         expect(metrics.events[0]).not.toHaveProperty('email');
         expect(metrics.events[0]).not.toHaveProperty('message');

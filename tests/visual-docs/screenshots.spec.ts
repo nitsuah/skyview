@@ -89,7 +89,7 @@ test.describe('marketing site', () => {
 
   test('local-dashboard', async ({ page }) => {
     await page.addInitScript((updatedAt) => {
-      const totals = { landing_view: 412, gallery_engagement: 187, booking_cta_click: 64, contact_submit: 21, service_interest: 96 };
+      const totals = { landing_view: 412, gallery_engagement: 187, booking_cta_click: 64, service_interest: 96 };
       const events = [
         { name: 'booking_cta_click', at: updatedAt, metadata: { source: 'instagram', location: 'hero' } },
         { name: 'gallery_engagement', at: updatedAt, metadata: { source: 'google', target: 'sunset-marina' } },
