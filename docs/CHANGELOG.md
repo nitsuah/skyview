@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Client portal: deliverables are now served from a private Netlify Blobs store (`portal-files`) by the `api-portal` function itself, keyed by clientId, instead of redirecting to the public `/assets/gallery` path (GHSA-33vq-w39r-53w7). A session for one client cannot list or fetch another client's files. Files are fetched with the `Authorization` header only (query-string credentials are rejected), and responses are `private, no-store`, `nosniff` attachments with sanitized filenames. The signed-download-link route and tokens are removed. Upload with `scripts/portal-upload.js`; see `docs/FINAL_SETUP.md`.
+- Client portal: `scripts/portal-token.js` links already carry the code in the URL fragment (#331); docs updated to match and the task closed.
+
+### Changed
+
 - Fix Playwright Docker image version (v1.65.1 → v1.66.0) to resolve nightly journey infra failures (#335).
 - Disable A/B experiments in journey tests for consistent visual baselines; fixes hero headline mismatch (#326) and phone visual diff (#327).
 - Wire experiment variant into analytics forwarding (Plausible) for A/B experiment activation (#322).

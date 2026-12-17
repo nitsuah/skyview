@@ -2,14 +2,12 @@ import {
   verifyPortalToken,
   generateSessionToken,
   verifySessionToken,
-  generateSignedDownloadToken,
-  verifySignedDownloadToken,
   logPortalAccess,
 } from './utils/portal.js';
-import { getManifestForClient, findFile } from './utils/portal-manifest.js';
+import { getManifestForClient, openFileForClient, safeFilename } from './utils/portal-manifest.js';
 import { createHash } from 'crypto';
 import { throttle, requestIp } from './utils/rate-limit.js';
-import { json, error, cors, redirect } from './utils/response.js';
+import { json, error, cors } from './utils/response.js';
 
 export const config = { path: '/api/portal/*' };
 
@@ -21,7 +19,6 @@ export default async (req) => {
 
   if (req.method === 'POST' && route === '/verify') return verify(req);
   if (req.method === 'GET' && route === '/files') return listFiles(req);
-  if (req.method === 'GET' && route === '/download') return createDownloadLink(req, url);
   if (req.method === 'GET' && route === '/file') return serveFile(req, url);
 
   return error('Not found', 404);
@@ -133,77 +130,62 @@ async function listFiles(req) {
 
   if (!session.valid) return error('Invalid or expired session', 401);
 
-  const manifest = getManifestForClient(session.clientId);
+  let manifest;
+  try {
+    manifest = await getManifestForClient(session.clientId);
+  } catch (err) {
+    console.error('portal store unavailable:', err.message);
+    return error('Client portal is not available', 503);
+  }
   return json({
     clientId: session.clientId,
     projectName: manifest.projectName,
     deliveredAt: manifest.deliveredAt,
-    // Never include the underlying storage path here — clients only ever
-    // get a path by asking for a time-bound signed link (see /download).
-    files: manifest.files.map(({ id, title, type, meta }) => ({ id, title, type, meta })),
+    // Never include storage keys here. Bytes are only reachable through
+    // GET /file, which re-checks the session and the client's own manifest.
+    files: manifest.files.map(({ id, title, type, meta, fileName }) => ({ id, title, type, meta, fileName })),
   });
 }
 
-async function createDownloadLink(req, url) {
+// Streams a deliverable from the private blob store. The caller must present
+// a valid session in the Authorization header (query-string credentials are
+// ignored), and only files in that session's own manifest can be read. There
+// is deliberately no redirect to any public URL.
+async function serveFile(req, url) {
   const salt = process.env.PORTAL_SALT;
   if (!salt) return error('Client portal is not available', 503);
 
   const session = requireSession(req, salt);
   if (!session.valid) {
-    logPortalAccess('download_request', { valid: false, reason: session.reason, ip: requestIp(req) });
+    logPortalAccess('file_serve', { valid: false, reason: session.reason, ip: requestIp(req) });
     return error('Invalid or expired session', 401);
   }
 
-  const fileId = url.searchParams.get('file');
-  if (!fileId) return error('file query parameter is required', 400);
-
-  const file = findFile(session.clientId, fileId);
-  logPortalAccess('download_request', {
-    clientId: session.clientId,
-    fileId,
-    found: !!file,
-    ip: requestIp(req),
-  });
-
-  if (!file) return error('File not found', 404);
-
-  const signed = generateSignedDownloadToken(session.clientId, fileId, salt);
-  const fileUrl = new URL('/api/portal/file', url);
-  fileUrl.searchParams.set('token', signed.token);
-
-  return json({ url: fileUrl.toString(), fileName: file.title, expiresAt: signed.expiresAt });
-}
-
-async function serveFile(req, url) {
-  // NOTE: today's demo manifest (portal-manifest.js) points at files under
-  // /assets/gallery, which is the site's own public marketing gallery --
-  // already served statically with no auth at all. The signed-token check
-  // below genuinely gates whether the CLIENT gets this redirect URL, but
-  // it does not (and cannot) gate the underlying /assets/gallery/<file>
-  // path itself, which stays reachable directly. This is fine for demo
-  // content (nothing sensitive is exposed either way) but must NOT be the
-  // pattern for real per-client files: those need to live outside any
-  // statically-published directory and be read + returned as bytes here
-  // (or served from a private bucket), not redirected to a public path.
-  // See docs/CLIENT_PORTAL.md.
-  const salt = process.env.PORTAL_SALT;
-  if (!salt) return error('Client portal is not available', 503);
-
-  const token = url.searchParams.get('token');
-  const result = verifySignedDownloadToken(token, salt);
+  const fileId = url.searchParams.get('file') || '';
+  let found;
+  try {
+    found = await openFileForClient(session.clientId, fileId);
+  } catch (err) {
+    console.error('portal store unavailable:', err.message);
+    return error('Client portal is not available', 503);
+  }
   logPortalAccess('file_serve', {
-    valid: result.valid,
-    reason: result.reason,
-    clientId: result.clientId,
-    fileId: result.fileId,
+    valid: true,
+    clientId: session.clientId,
+    fileId: fileId.slice(0, 80),
+    found: !!found,
     ip: requestIp(req),
   });
+  if (!found) return error('File not found', 404);
 
-  if (!result.valid) return error('Invalid or expired download link', 401);
-
-  const file = findFile(result.clientId, result.fileId);
-  if (!file) return error('File not found', 404);
-
-  const target = new URL(file.path, url.origin);
-  return redirect(target.toString(), 302);
+  const { file, body } = found;
+  return new Response(body, {
+    status: 200,
+    headers: {
+      'Content-Type': file.contentType,
+      'Content-Disposition': `attachment; filename="${safeFilename(file.fileName)}"`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
 }

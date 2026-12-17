@@ -17,7 +17,6 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 
 const SESSION_TTL_SECONDS = 60 * 60; // 1 hour
-const DOWNLOAD_TTL_SECONDS = 5 * 60; // 5 minutes
 
 function sign(clientB64, expiryUnix, salt) {
     return createHmac('sha256', salt)
@@ -188,101 +187,6 @@ export function verifySessionToken(token, salt) {
     }
 
     return { valid: true, clientId, expiresAt: expiryUnix };
-}
-
-/**
- * Time-bound signed download links for individual deliverables.
- *
- * Scoped to one clientId + one fileId with a short TTL (5 minutes by
- * default) — the same presigned-URL pattern as S3/Cloudinary. Unlike the
- * access code or session token, this one is expected to travel in a URL
- * query string: it is single-file-scoped, short-lived, and useless for any
- * other file or client once expired, so a logged or leaked link has
- * minimal blast radius.
- *
- * Format: `dl.<clientId base64url>.<fileId base64url>.<expiry unix seconds>.<HMAC-SHA256 hex>`
- */
-
-function signDownload(clientB64, fileB64, expiryUnix, salt) {
-    return createHmac('sha256', salt)
-        .update(`dl.${clientB64}.${fileB64}.${expiryUnix}`)
-        .digest('hex');
-}
-
-/**
- * @param {string} clientId
- * @param {string} fileId
- * @param {string} salt - PORTAL_SALT; required, no fallback.
- * @param {number} [ttlSeconds]
- * @returns {{ token: string, expiresAt: number }}
- */
-export function generateSignedDownloadToken(clientId, fileId, salt, ttlSeconds = DOWNLOAD_TTL_SECONDS) {
-    if (!salt) {
-        throw new Error('PORTAL_SALT is required to generate a download token — no fallback is permitted.');
-    }
-    if (!clientId || !fileId) {
-        throw new Error('clientId and fileId are required to generate a download token.');
-    }
-
-    const expiryUnix = Math.floor(Date.now() / 1000 + ttlSeconds);
-    const clientB64 = Buffer.from(clientId).toString('base64url');
-    const fileB64 = Buffer.from(fileId).toString('base64url');
-    const signature = signDownload(clientB64, fileB64, expiryUnix, salt);
-
-    return { token: `dl.${clientB64}.${fileB64}.${expiryUnix}.${signature}`, expiresAt: expiryUnix };
-}
-
-/**
- * @param {string} token
- * @param {string|undefined} salt - PORTAL_SALT from the runtime environment.
- * @returns {{ valid: boolean, reason?: string, clientId?: string, fileId?: string, expiresAt?: number }}
- */
-export function verifySignedDownloadToken(token, salt) {
-    if (!salt) {
-        return { valid: false, reason: 'not_configured' };
-    }
-
-    if (typeof token !== 'string' || token.length === 0 || token.length > 1024) {
-        return { valid: false, reason: 'malformed' };
-    }
-
-    const parts = token.split('.');
-    if (parts.length !== 5 || parts[0] !== 'dl') {
-        return { valid: false, reason: 'malformed' };
-    }
-
-    const [, clientB64, fileB64, expiryStr, signature] = parts;
-    const expiryUnix = Number.parseInt(expiryStr, 10);
-    if (
-        !Number.isFinite(expiryUnix) ||
-        !/^[A-Za-z0-9_-]+$/.test(clientB64) ||
-        !/^[A-Za-z0-9_-]+$/.test(fileB64) ||
-        !/^[a-f0-9]+$/i.test(signature)
-    ) {
-        return { valid: false, reason: 'malformed' };
-    }
-
-    const expectedSignature = signDownload(clientB64, fileB64, expiryUnix, salt);
-    const provided = Buffer.from(signature, 'utf8');
-    const expected = Buffer.from(expectedSignature, 'utf8');
-
-    if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
-        return { valid: false, reason: 'invalid_signature' };
-    }
-
-    if (Math.floor(Date.now() / 1000) > expiryUnix) {
-        return { valid: false, reason: 'expired' };
-    }
-
-    let clientId, fileId;
-    try {
-        clientId = Buffer.from(clientB64, 'base64url').toString('utf8');
-        fileId = Buffer.from(fileB64, 'base64url').toString('utf8');
-    } catch {
-        return { valid: false, reason: 'malformed' };
-    }
-
-    return { valid: true, clientId, fileId, expiresAt: expiryUnix };
 }
 
 /**
