@@ -7,13 +7,16 @@ const hideNav = (page: Page) => page.addStyleTag({ content: 'header, .navbar { v
 test('visitor scrolls the landing page, from hero to gallery', {
   tag: ['@feature:immersive-hero-section', '@feature:service-packages', '@feature:dynamic-gallery'],
 }, async ({ page }) => {
-  // Disable A/B experiments by intercepting config.js and setting enabled: false
-  await page.route('**/config.js*', async (route) => {
-    const response = await route.fetch();
-    let body = await response.text();
-    // Replace the experiments.enabled: true with false
-    body = body.replace(/enabled:\s*true/, 'enabled: false');
-    await route.fulfill({ response, body });
+  // Disable A/B experiments before any scripts run
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'SKYVIEW_CONFIG', {
+      value: {
+        ...window.SKYVIEW_CONFIG,
+        experiments: { ...window.SKYVIEW_CONFIG?.experiments, enabled: false }
+      },
+      writable: true,
+      configurable: true
+    });
   });
   await page.goto(SITE + '/');
   await settle(page);
@@ -50,13 +53,16 @@ test('visitor scrolls the landing page, from hero to gallery', {
 test('visitor on a phone gets the one-column site', {
   tag: ['@feature:responsive-design'],
 }, async ({ page }) => {
-  // Disable A/B experiments by intercepting config.js and setting enabled: false
-  await page.route('**/config.js*', async (route) => {
-    const response = await route.fetch();
-    let body = await response.text();
-    // Replace the experiments.enabled: true with false
-    body = body.replace(/enabled:\s*true/, 'enabled: false');
-    await route.fulfill({ response, body });
+  // Disable A/B experiments before any scripts run
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'SKYVIEW_CONFIG', {
+      value: {
+        ...window.SKYVIEW_CONFIG,
+        experiments: { ...window.SKYVIEW_CONFIG?.experiments, enabled: false }
+      },
+      writable: true,
+      configurable: true
+    });
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SITE + '/');
@@ -77,6 +83,17 @@ test('visitor on a phone gets the one-column site', {
 test('owner checks the conversion dashboard', {
   tag: ['@feature:local-dashboard'],
 }, async ({ page }) => {
+  // Disable A/B experiments for consistent visual baselines
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'SKYVIEW_CONFIG', {
+      value: {
+        ...window.SKYVIEW_CONFIG,
+        experiments: { ...window.SKYVIEW_CONFIG?.experiments, enabled: false }
+      },
+      writable: true,
+      configurable: true
+    });
+  });
   await page.addInitScript((updatedAt) => {
     const totals = { landing_view: 412, gallery_engagement: 187, booking_cta_click: 64, service_interest: 96 };
     const events = [
