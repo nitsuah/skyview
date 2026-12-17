@@ -343,8 +343,15 @@ function forwardAnalyticsEvent(eventName, metadata) {
     const analyticsEnabled = Boolean(window.SKYVIEW_CONFIG?.features?.analytics);
 
     if (typeof window.plausible === 'function' && (provider === 'plausible' || analyticsEnabled)) {
+        // Include experiment variant in all tracked events when experiments are enabled
+        const experimentsEnabled = window.SKYVIEW_CONFIG?.experiments?.enabled;
+        const variant = experimentsEnabled ? (metadata.headlineVariant || metadata.ctaVariant || metadata.variant) : undefined;
+
         window.plausible(eventName, {
-            props: metadata
+            props: {
+                ...metadata,
+                ...(variant && { variant })
+            }
         });
     }
 }

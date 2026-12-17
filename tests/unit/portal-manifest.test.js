@@ -21,7 +21,7 @@ describe('getManifestForClient', () => {
         expect(file[key].length).toBeGreaterThan(0);
       }
       expect(['photo', 'raw', 'video']).toContain(file.type);
-      expect(file.path.startsWith('/assets/gallery/')).toBe(true);
+      expect(file.path.startsWith('/private-assets/')).toBe(true);
     }
     const ids = files.map((f) => f.id);
     expect(new Set(ids).size).toBe(ids.length);

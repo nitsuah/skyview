@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Fix Playwright Docker image version (v1.65.1 → v1.66.0) to resolve nightly journey infra failures (#335).
+- Disable A/B experiments in journey tests for consistent visual baselines; fixes hero headline mismatch (#326) and phone visual diff (#327).
+- Wire experiment variant into analytics forwarding (Plausible) for A/B experiment activation (#322).
+- Update client portal manifest paths from `/assets/gallery/` to `/private-assets/` and add demo files.
 - Drop the `contact_submit` step from the conversion funnel; the contact form no longer exists so it never fired.
 - Remove the dead contact-form script (`scripts/form.js`), its tests and the unused `.contact-*` landing styles.
 - Pages: pin the showcase `expand.js` script to an immutable commit with a subresource integrity hash.
