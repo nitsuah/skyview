@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - CI: bump the Journeys Playwright image to v1.66.0 to match `@playwright/test`, fixing nightly browser-launch failures (#336).
+- Drop the `contact_submit` step from the conversion funnel; the contact form no longer exists so it never fired.
+- Remove the dead contact-form script (`scripts/form.js`), its tests and the unused `.contact-*` landing styles.
 - Pages: pin the showcase `expand.js` script to an immutable commit with a subresource integrity hash.
 - Deps: `stylelint` 18 with `stylelint-config-standard` 41 (#320).
 - CI: add PR-triggered Semgrep and Gitleaks checks using the shared reusable workflow, plus weekly full-history scans and manual dispatch.
