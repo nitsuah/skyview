@@ -94,13 +94,15 @@ test('owner checks the conversion dashboard', {
     sessionStorage.setItem('skyview:landing-view-recorded:v1', '1');
   }, '2027-01-15T15:00:00.000Z');
 
+  await page.goto(SITE + '/?metrics=1');
+  await settle(page);
+  const dash = page.locator('#skyview-conversion-dashboard');
+  await expect(dash).toBeVisible();
+  await expect(dash).toContainText('412');
+  await page.waitForTimeout(600);
+
   await step(page, 'open the funnel dashboard on localhost', async () => {
-    await page.goto(SITE + '/?metrics=1');
-    await settle(page);
-    const dash = page.locator('#skyview-conversion-dashboard');
-    await expect(dash).toBeVisible();
-    await expect(dash).toContainText('412');
-    await page.waitForTimeout(600);
+    await expect(dash).toHaveScreenshot('open-the-funnel-dashboard-on-localhost.png');
   }, { target: page.locator('#skyview-conversion-dashboard'), docs: 'local-dashboard' });
 });
 
