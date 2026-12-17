@@ -11,7 +11,8 @@ test('visitor scrolls the landing page, from hero to gallery', {
   await page.route('**/config.js*', async (route) => {
     const response = await route.fetch();
     let body = await response.text();
-    body = body.replace(/"enabled"\s*:\s*true/, '"enabled": false');
+    // Replace the experiments.enabled: true with false
+    body = body.replace(/enabled:\s*true/, 'enabled: false');
     await route.fulfill({ response, body });
   });
   await page.goto(SITE + '/');
@@ -53,7 +54,8 @@ test('visitor on a phone gets the one-column site', {
   await page.route('**/config.js*', async (route) => {
     const response = await route.fetch();
     let body = await response.text();
-    body = body.replace(/"enabled"\s*:\s*true/, '"enabled": false');
+    // Replace the experiments.enabled: true with false
+    body = body.replace(/enabled:\s*true/, 'enabled: false');
     await route.fulfill({ response, body });
   });
   await page.setViewportSize({ width: 390, height: 844 });
