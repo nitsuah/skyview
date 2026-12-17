@@ -35,9 +35,9 @@ describe('portal-upload', () => {
     await expect(uploadFiles(store, { clientId: '../evil', items: [] })).rejects.toThrow(/Invalid client id/);
   });
 
-  it('demo seed list points at gallery assets that exist', () => {
+  it('demo seed list points at private-assets files that exist', () => {
     for (const d of DEMO_FILES) {
-      expect(fs.existsSync(path.join(process.cwd(), 'assets', 'gallery', d.file))).toBe(true);
+      expect(fs.existsSync(path.join(process.cwd(), 'private-assets', d.file))).toBe(true);
     }
   });
 });

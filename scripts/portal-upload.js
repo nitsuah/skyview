@@ -7,7 +7,7 @@
  *       --project "Johnson Wedding" --delivered 2026-12-01 \
  *       --file ./out/ceremony.jpg --title "Ceremony" --type photo
  *
- *   ... node scripts/portal-upload.js --seed-demo     # demo client from assets/gallery
+ *   ... node scripts/portal-upload.js --seed-demo     # demo client from private-assets/
  *
  * Repeat --file (with its own --title/--type/--id) for several files in one
  * run. Files are added to the client's manifest; re-uploading an id replaces it.
@@ -97,7 +97,7 @@ async function main() {
     const store = getStore({ name: PORTAL_STORE_NAME, siteID, token, consistency: 'strong' });
 
     if (opts.seedDemo) {
-        const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'gallery');
+        const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'private-assets');
         await uploadFiles(store, {
             clientId: DEMO_CLIENT,
             project: 'Aerial Media Sample Delivery (demo)',
