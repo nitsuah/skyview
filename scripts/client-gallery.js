@@ -77,31 +77,36 @@
         return active ? active.dataset.filter : 'all';
     }
 
-    function openFile(fileId, download) {
-        fetch('/api/portal/download?file=' + encodeURIComponent(fileId), { headers: authHeaders() })
+    // Files are fetched with the session in the Authorization header and the
+    // bytes are streamed back by the function itself, then handed to the
+    // browser as a short-lived blob URL. No credential ever appears in a URL.
+    function openFile(fileId, download, fileName) {
+        fetch('/api/portal/file?file=' + encodeURIComponent(fileId), { headers: authHeaders() })
             .then(function (response) {
                 if (response.status === 401 || response.status === 403) {
                     redirectToLogin();
                     return null;
                 }
-                if (!response.ok) throw new Error('download_link_unavailable');
-                return response.json();
+                if (!response.ok) throw new Error('file_unavailable');
+                return response.blob();
             })
-            .then(function (data) {
-                if (!data) return;
+            .then(function (blob) {
+                if (!blob) return;
+                var objectUrl = URL.createObjectURL(blob);
                 if (download) {
                     var link = document.createElement('a');
-                    link.href = data.url;
-                    link.download = data.fileName || '';
+                    link.href = objectUrl;
+                    link.download = fileName || '';
                     document.body.appendChild(link);
                     link.click();
                     link.remove();
                 } else {
-                    window.open(data.url, '_blank', 'noopener');
+                    window.open(objectUrl, '_blank', 'noopener');
                 }
+                setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 60000);
             })
             .catch(function () {
-                alert('Could not generate a download link. Please refresh and try again.');
+                alert('Could not download this file. Please refresh and try again.');
             });
     }
 
@@ -146,7 +151,7 @@
             viewBtn.textContent = '👁️ View';
             viewBtn.addEventListener('click', function (e) {
                 e.preventDefault();
-                openFile(file.id, false);
+                openFile(file.id, false, file.title);
             });
 
             var downloadBtn = document.createElement('a');
@@ -155,7 +160,7 @@
             downloadBtn.textContent = '⬇️ Download';
             downloadBtn.addEventListener('click', function (e) {
                 e.preventDefault();
-                openFile(file.id, true);
+                openFile(file.id, true, file.fileName || file.title);
             });
 
             actions.appendChild(viewBtn);

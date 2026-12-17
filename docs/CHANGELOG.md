@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Client portal: deliverables are now served from a private Netlify Blobs store (`portal-files`) by the `api-portal` function itself, keyed by clientId, instead of redirecting to the public `/assets/gallery` path (GHSA-33vq-w39r-53w7). A session for one client cannot list or fetch another client's files. Files are fetched with the `Authorization` header only (query-string credentials are rejected), and responses are `private, no-store`, `nosniff` attachments with sanitized filenames. The signed-download-link route and tokens are removed. Upload with `scripts/portal-upload.js`; see `docs/FINAL_SETUP.md`.
+- Client portal: `scripts/portal-token.js` links already carry the code in the URL fragment (#331); docs updated to match and the task closed.
+
 - Drop the `contact_submit` step from the conversion funnel; the contact form no longer exists so it never fired.
 - Remove the dead contact-form script (`scripts/form.js`), its tests and the unused `.contact-*` landing styles.
 - Pages: pin the showcase `expand.js` script to an immutable commit with a subresource integrity hash.
