@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Split `tests/unit/api-bookings.test.js` (841 lines) into 7 endpoint-specific test files plus a shared setup module, resolving repo-health issue #346 (source files over 650 lines). Each new file is under 300 lines; all 78 tests pass with no behavior changes.
+
 ### Security
 
 - Client portal: deliverables are now served from a private Netlify Blobs store (`portal-files`) by the `api-portal` function itself, keyed by clientId, instead of redirecting to the public `/assets/gallery` path (GHSA-33vq-w39r-53w7). A session for one client cannot list or fetch another client's files. Files are fetched with the `Authorization` header only (query-string credentials are rejected), and responses are `private, no-store`, `nosniff` attachments with sanitized filenames. The signed-download-link route and tokens are removed. Upload with `scripts/portal-upload.js`; see `docs/FINAL_SETUP.md`.
