@@ -16,6 +16,7 @@ This guide covers everything you need to do manually before the marketplace plat
    ```bash
    DATABASE_URL="your-connection-string" node scripts/migrate.js
    ```
+   The build does not run migrations. When a change adds a migration, run this against production **before** merging it, because Netlify deploys the functions on merge (migration 007 adds `users.session_version`, which every authenticated request reads).
 6. Create your admin user directly in the DB:
    ```sql
    -- After running the migration, open the Neon SQL editor:
@@ -41,6 +42,20 @@ In **Netlify dashboard → your site → Site configuration → Environment vari
 | `PORTAL_SALT` | 32+ random chars | Generate like `JWT_SECRET`. Required only for client-portal file delivery (`api-portal`), and it must match the value used by `scripts/portal-token.js` |
 
 See `.env.example` for the full list, including local-only variables.
+
+### Client-portal file storage (Netlify Blobs)
+
+Client deliverables are stored in a **private Netlify Blobs store named `portal-files`**, never under a published folder, and `api-portal` streams the bytes itself after checking the session. Nothing to provision: the store is created on first write and the function gets its credentials from Netlify automatically.
+
+To upload deliverables (from your machine, not from the site):
+
+1. Create a Netlify personal access token (User settings > Applications) and note the site ID (Site configuration > Site ID). Keep both out of git.
+2. Upload, one `--file` per deliverable (jpg/png/webp/gif/mp4/mov/webm/pdf/zip):
+   `NETLIFY_SITE_ID=<id> NETLIFY_AUTH_TOKEN=<token> node scripts/portal-upload.js --client wedding-johnson --project "Johnson Wedding" --delivered 2026-12-01 --file ./out/ceremony.jpg --title "Ceremony" --type photo`
+3. Email the client a link: `PORTAL_SALT=<secret> node scripts/portal-token.js --client wedding-johnson` (the client id must be 1-64 letters, digits, `.`, `_` or `-`, and must match the `--client` used for the upload).
+4. Demo: `... node scripts/portal-upload.js --seed-demo` copies the sample `private-assets/` files into a `demo` client, then `portal-token.js --client demo` makes a demo link.
+
+Netlify Functions cap a response at about 20 MB streamed, so very large video files should be delivered another way (see `docs/CLIENT_PORTAL.md`).
 
 ---
 

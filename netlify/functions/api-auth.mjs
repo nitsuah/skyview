@@ -1,18 +1,55 @@
 import { randomBytes, createHash } from 'crypto'
 const hashToken = (t) => createHash('sha256').update(t).digest('hex')
 import { sql } from './utils/db.js'
-import { signToken, hashPassword, checkPassword, requireAuth } from './utils/auth.js'
+import { signToken, hashPassword, checkPassword, requireAuth, isCrossSiteRequest } from './utils/auth.js'
 import { sendVerificationEmail, sendPasswordResetEmail } from './utils/email.js'
 import { json, error, cors, unauthorized, CORS_HEADERS } from './utils/response.js'
+import { throttle, requestIp } from './utils/rate-limit.js'
 import { googleRedirect, googleCallback } from './api-auth-google.mjs'
 
+// Same attributes as the Google sign-in session cookie (api-auth-google.mjs).
+const baseUrl = () => process.env.DEPLOY_PRIME_URL || process.env.URL || 'https://skyviewd.netlify.app'
+export const sessionCookie = (jwt) =>
+  `skyview_session=${encodeURIComponent(jwt)}; HttpOnly${baseUrl().startsWith('https') ? '; Secure' : ''}; SameSite=Lax; Path=/; Max-Age=604800`
+
 export const config = { path: '/api/auth/*' }
+
+// Per-IP limits for credential-handling endpoints; /login and the email-sending
+// routes also get a per-account limit via accountLimit() below.
+const MIN = 60, HOUR = 3600
+const ROUTE_LIMITS = {
+  '/register':            (req) => [['register:ip', requestIp(req), { max: 10, windowSec: HOUR }]],
+  '/login':               (req) => [['login:ip', requestIp(req), { max: 30, windowSec: 10 * MIN }]],
+  '/forgot-password':     (req) => [['forgot:ip', requestIp(req), { max: 5, windowSec: 15 * MIN }]],
+  '/reset-password':      (req) => [['reset:ip', requestIp(req), { max: 10, windowSec: 15 * MIN }]],
+  '/resend-verification': (req) => [['resend:ip', requestIp(req), { max: 5, windowSec: 15 * MIN }]],
+}
+
+// Throttle repeated attempts against a single account regardless of source IP.
+async function accountLimit(scope, email, limits) {
+  if (typeof email !== 'string') return null
+  return throttle(sql, [[scope, email.toLowerCase().trim(), limits]])
+}
 
 export default async (req, context) => {
   if (req.method === 'OPTIONS') return cors()
 
   const url = new URL(req.url)
   const route = url.pathname.replace('/api/auth', '')
+
+  // Login and register set the session cookie, so they only accept same-site
+  // JSON requests: a cross-site form must not sign the browser into an account.
+  if (req.method === 'POST' && (route === '/register' || route === '/login')) {
+    if (isCrossSiteRequest(req)) return error('Forbidden', 403)
+    if (!(req.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) {
+      return error('Content-Type must be application/json', 415)
+    }
+  }
+
+  if (req.method === 'POST' && ROUTE_LIMITS[route]) {
+    const limited = await throttle(sql, ROUTE_LIMITS[route](req))
+    if (limited) return limited
+  }
 
   if (req.method === 'POST' && route === '/register')        return register(req)
   if (req.method === 'POST' && route === '/login')           return login(req)
@@ -21,7 +58,8 @@ export default async (req, context) => {
   if (req.method === 'POST' && route === '/forgot-password')         return forgotPassword(req)
   if (req.method === 'POST' && route === '/reset-password')          return resetPassword(req)
   if (req.method === 'POST' && route === '/resend-verification')     return resendVerification(req)
-  if (req.method === 'POST' && route === '/logout')                  return logout()
+  if (req.method === 'POST' && route === '/logout')                  return logout(req)
+  if (req.method === 'POST' && route === '/logout-all')              return logout(req, { everywhere: true })
   if (req.method === 'GET'  && route === '/google')          return googleRedirect(req, url)
   if (req.method === 'GET'  && route === '/google/callback') return googleCallback(req, url)
 
@@ -66,8 +104,9 @@ async function register(req) {
     sendVerificationEmail(user.email, token).catch(console.error)
   }
 
-  const jwt = await signToken({ sub: user.id, role: user.role })
-  return json({ user, token: jwt }, 201)
+  // No session until the email address is verified: sign-in happens after the
+  // verification link, through login.
+  return json({ user, verification_required: true }, 201)
 }
 
 async function login(req) {
@@ -76,9 +115,11 @@ async function login(req) {
 
   const { email, password } = body
   if (!email || !password) return error('email and password are required')
+  const limited = await accountLimit('login:acct', email, { max: 8, windowSec: 10 * MIN })
+  if (limited) return limited
 
   const [user] = await sql`
-    SELECT id, email, role, name, password_hash, active, email_verified
+    SELECT id, email, role, name, password_hash, active, email_verified, session_version
     FROM users WHERE email = ${email.toLowerCase().trim()}
   `
   if (!user || !user.active) return error('Invalid email or password', 401)
@@ -89,9 +130,10 @@ async function login(req) {
 
   if (!user.email_verified) return error('Please verify your email before signing in. Check your inbox or use the resend option on the verify page.', 403)
 
-  const { password_hash: _, ...safeUser } = user
-  const jwt = await signToken({ sub: user.id, role: user.role })
-  return json({ user: safeUser, token: jwt })
+  const { password_hash: _, session_version: sv, ...safeUser } = user
+  const jwt = await signToken({ sub: user.id, role: user.role, sv })
+  const headers = { ...CORS_HEADERS, 'Set-Cookie': sessionCookie(jwt) }
+  return new Response(JSON.stringify({ user: safeUser }), { status: 200, headers })
 }
 
 async function me(req) {
@@ -133,6 +175,9 @@ async function resendVerification(req) {
   const body = await req.json().catch(() => null)
   const { email } = body ?? {}
   if (!email) return error('email is required')
+  // Over the per-account limit: answer like any other request (no 429), so the
+  // response says nothing about the address; just don't send anything.
+  if (await accountLimit('resend:acct', email, { max: 3, windowSec: HOUR })) return json({ ok: true })
 
   const [user] = await sql`
     SELECT id, email_verified, active FROM users WHERE email = ${email.toLowerCase().trim()}
@@ -155,6 +200,8 @@ async function forgotPassword(req) {
 
   const { email } = body
   if (!email) return error('email is required')
+  // Same as resend: over the per-account limit looks like a normal request.
+  if (await accountLimit('forgot:acct', email, { max: 3, windowSec: HOUR })) return json({ ok: true })
 
   const [user] = await sql`SELECT id, active FROM users WHERE email = ${email.toLowerCase().trim()}`
   // Always return 200 to avoid email enumeration
@@ -201,12 +248,19 @@ async function resetPassword(req) {
   `
   if (!claimed) return error('Invalid or expired reset link', 400)
 
-  await sql`UPDATE users SET password_hash = ${password_hash} WHERE id = ${claimed.user_id}`
+  await sql`UPDATE users SET password_hash = ${password_hash}, session_version = session_version + 1 WHERE id = ${claimed.user_id}`
 
   return json({ ok: true })
 }
 
-function logout() {
+// Plain logout clears this device's cookie. "Sign out everywhere" (/logout-all)
+// also bumps the user's session version so every earlier token is rejected.
+async function logout(req, { everywhere = false } = {}) {
+  if (everywhere) {
+    const user = await requireAuth(req, sql)
+    if (!user) return json({ error: 'Unauthorized' }, 401)
+    await sql`UPDATE users SET session_version = session_version + 1 WHERE id = ${user.id}`
+  }
   const base   = process.env.DEPLOY_PRIME_URL || process.env.URL || 'https://skyviewd.netlify.app'
   const secure = base.startsWith('https') ? '; Secure' : ''
   const clear  = `skyview_session=; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=0`

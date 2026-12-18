@@ -3,16 +3,17 @@ const SESSION_KEY = 'skyview:landing-view-recorded:v1';
 const SESSION_START_KEY = 'skyview:session-start:v1';
 const DASHBOARD_ID = 'skyview-conversion-dashboard';
 const MAX_EVENTS = 50;
-const TRACKED_EVENTS = ['landing_view', 'gallery_engagement', 'booking_cta_click', 'contact_submit', 'service_interest'];
-const FUNNEL_STEPS = ['landing_view', 'gallery_engagement', 'booking_cta_click', 'contact_submit'];
+const TRACKED_EVENTS = ['landing_view', 'gallery_engagement', 'booking_cta_click', 'service_interest'];
+const FUNNEL_STEPS = ['landing_view', 'gallery_engagement', 'booking_cta_click'];
 const TRACKED_EVENT_LABELS = {
     landing_view: 'Landing views',
     gallery_engagement: 'Work sample opens',
     booking_cta_click: 'Booking clicks',
-    contact_submit: 'Contact sends',
     service_interest: 'Service interest'
 };
-const ALLOWED_METADATA_KEYS = new Set(['source', 'location', 'target', 'referrer', 'campaign', 'variant']);
+const ALLOWED_METADATA_KEYS = new Set(['source', 'location', 'target', 'referrer', 'campaign', 'headlineVariant', 'ctaVariant']);
+
+import { initAbTesting } from './ab-testing.js';
 
 function createDefaultMetrics() {
     return {
@@ -92,11 +93,8 @@ function shouldShowDashboard() {
 
 async function isAdminSession() {
     try {
-        const token = window.localStorage?.getItem('skyview_token');
-        const res = await fetch('/api/auth/me', {
-            credentials: 'same-origin',
-            headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
+        // The HttpOnly session cookie identifies the user (#213).
+        const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
         if (!res.ok) {
             return false;
         }
@@ -151,7 +149,7 @@ export function csvCell(value) {
 
 export function exportMetricsCSV(metrics = getConversionMetrics()) {
     const rows = [
-        ['event', 'timestamp', 'page', 'source', 'location', 'target', 'referrer', 'campaign', 'variant'],
+        ['event', 'timestamp', 'page', 'source', 'location', 'target', 'referrer', 'campaign', 'variant', 'headlineVariant', 'ctaVariant'],
         ...metrics.events.map(evt => [
             evt.name,
             evt.timestamp,
@@ -161,7 +159,9 @@ export function exportMetricsCSV(metrics = getConversionMetrics()) {
             evt.target || '',
             evt.referrer || '',
             evt.campaign || '',
-            evt.variant || ''
+            evt.variant || '',
+            evt.headlineVariant || '',
+            evt.ctaVariant || ''
         ])
     ];
 
@@ -343,8 +343,15 @@ function forwardAnalyticsEvent(eventName, metadata) {
     const analyticsEnabled = Boolean(window.SKYVIEW_CONFIG?.features?.analytics);
 
     if (typeof window.plausible === 'function' && (provider === 'plausible' || analyticsEnabled)) {
+        // Include experiment variant in all tracked events when experiments are enabled
+        const experimentsEnabled = window.SKYVIEW_CONFIG?.experiments?.enabled;
+        const variant = experimentsEnabled ? (metadata.headlineVariant || metadata.ctaVariant || metadata.variant) : undefined;
+
         window.plausible(eventName, {
-            props: metadata
+            props: {
+                ...metadata,
+                ...(variant && { variant })
+            }
         });
     }
 }
@@ -404,6 +411,8 @@ function bindBookingLinks(root = document) {
 export function initConversionTracking(root = document) {
     bindBookingLinks(root);
 
+    const experimentAssignments = initAbTesting();
+
     const sessionStorageRef = getStorage('session');
     const alreadyTracked = sessionStorageRef?.getItem(SESSION_KEY) === '1';
 
@@ -419,10 +428,15 @@ export function initConversionTracking(root = document) {
             }
         })();
 
+        const headlineVariant = experimentAssignments['hero-headline-q3-v1'];
+        const ctaVariant = experimentAssignments['hero-cta-q3-v1'];
+
         trackConversionEvent('landing_view', {
             source: 'page_load',
             ...(referrer ? { referrer } : {}),
-            ...(campaign ? { campaign } : {})
+            ...(campaign ? { campaign } : {}),
+            ...(headlineVariant && { headlineVariant }),
+            ...(ctaVariant && { ctaVariant })
         });
         sessionStorageRef?.setItem(SESSION_KEY, '1');
     }

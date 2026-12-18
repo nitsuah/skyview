@@ -14,6 +14,7 @@
  */
 
 import { generatePortalToken } from '../netlify/functions/utils/portal.js';
+import { isSafeClientId } from '../netlify/functions/utils/portal-manifest.js';
 
 function parseArgs(argv) {
     const args = {};
@@ -36,7 +37,11 @@ if (!salt) {
 }
 
 const args = parseArgs(process.argv);
-const clientId = args.client || 'demo-client';
+const clientId = args.client || 'demo';
+if (!isSafeClientId(clientId)) {
+    console.error('ERROR: --client must be 1-64 characters: letters, digits, ".", "_" or "-" (it names the private storage folder).');
+    process.exit(1);
+}
 const days = Number.parseInt(args.days, 10) || 30;
 
 const token = generatePortalToken(clientId, days, salt);
@@ -49,7 +54,7 @@ console.log(`Expires: ${expiryDate.toDateString()} (${days} days)`);
 console.log(`Token:   ${token}`);
 console.log('');
 console.log('Portal URL:');
-console.log(`  https://skyviewdynamics.com/pages/client-portal.html?code=${encodeURIComponent(token)}`);
+console.log(`  https://skyviewdynamics.com/pages/client-portal.html#code=${encodeURIComponent(token)}`);
 console.log('');
 console.log('NOTE: PORTAL_SALT must match the value set in the Netlify site environment');
 console.log('      variables — otherwise this token will fail server-side verification.');

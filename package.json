@@ -28,25 +28,34 @@
   },
   "homepage": "https://github.com/nitsuah/skyview#readme",
   "devDependencies": {
-    "@playwright/test": "^1.64.1",
-    "@vitest/coverage-v8": "^5.0.5",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
     "happy-dom": "^21.0.4",
-    "netlify-cli": "^2.23.0",
-    "sharp": "^0.35.5",
+    "netlify-cli": "^27.27.0",
+    "sharp": "^0.35.6",
+    "stylelint": "^18.2.0",
+    "stylelint-config-standard": "^41.1.0",
+    "typescript-eslint": "^8.75.0",
     "vitest": "^5.0.5"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^1.2.0",
-    "@netlify/blobs": "^11.1.6",
+    "@neondatabase/serverless": "^1.2.2",
+    "@netlify/blobs": "^11.1.13",
     "bcryptjs": "^3.0.3",
-    "jose": "^6.2.13",
-    "resend": "^6.34.1",
-    "stripe": "^23.0.1"
+    "jose": "^6.3.1",
+    "resend": "^6.43.2",
+    "stripe": "^23.3.0"
   },
   "overrides": {
+    "deepmerge": "4.1.2",
+    "minimatch": "^11.0.8",
     "ipx": "4.0.0-beta.1",
     "@opentelemetry/api": "^1.9.0",
-    "minimatch": "^11.0.4",
-    "deepmerge": "^4.3.1"
+    "glob": "^14.0.6",
+    "ws": "^8.23.0",
+    "tar": "^8.0.5"
   }
 }

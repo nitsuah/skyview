@@ -19,9 +19,9 @@ describe('conversion-tracking funnel extensions', () => {
     it('getFunnelDropOff returns a step for each funnel stage', async () => {
         const { getFunnelDropOff } = await import('../../scripts/conversion-tracking.js?funneltest=' + Date.now());
         const steps = getFunnelDropOff();
-        expect(steps).toHaveLength(4);
+        expect(steps).toHaveLength(3);
         expect(steps[0].step).toBe('landing_view');
-        expect(steps[3].step).toBe('contact_submit');
+        expect(steps[2].step).toBe('booking_cta_click');
     });
 
     it('calculates 100% conversion rate for the top funnel step', async () => {

@@ -1,6 +1,6 @@
 {
   "product": "skyview",
-  "live": "https://skyviewd.netlify.app/",
+  "live": "https://nitsuah.github.io/skyview/",
   "page": "https://nitsuah.github.io/skyview/",
   "pagesDir": "showcase",
   "features": [
@@ -53,23 +53,8 @@
       "id": "campaign-personalization",
       "title": "Campaign Personalization",
       "category": "Marketing & Personalization",
-      "screenshots": [],
-      "spots": [],
-      "note": "no screenshot: scripts/campaign.js targets .hero-subline, index.html has .hero-subtitle, so the variant never renders"
-    },
-    {
-      "id": "a-b-testing-framework",
-      "title": "A/B Testing Framework",
-      "category": "Marketing & Personalization",
-      "visual": "none",
-      "note": "feature-gated off (experiments.enabled: false); nothing renders"
-    },
-    {
-      "id": "conversion-funnel-tracking",
-      "title": "Conversion Funnel Tracking",
-      "category": "Marketing & Personalization",
-      "visual": "none",
-      "note": "event capture; what a user sees is the Local Dashboard"
+      "screenshots": ["docs/screenshots/campaign-personalization.png"],
+      "spots": []
     },
     {
       "id": "local-dashboard",
@@ -84,16 +69,10 @@
       "id": "csv-json-export",
       "title": "CSV / JSON Export",
       "category": "Funnel Reporting",
-      "screenshots": [],
-      "spots": [],
-      "note": "no screenshot: the CSV / JSON buttons have no CSS and render dark-on-dark in the dashboard"
-    },
-    {
-      "id": "admin-hardening",
-      "title": "Admin Hardening",
-      "category": "Admin & CMS",
-      "visual": "none",
-      "note": "response headers"
+      "screenshots": [
+        "docs/screenshots/csv-json-export.png"
+      ],
+      "spots": []
     },
     {
       "id": "rate-limiting",
@@ -118,13 +97,6 @@
         "portal-12s",
         "hero-30s"
       ]
-    },
-    {
-      "id": "server-side-token-validation",
-      "title": "Server-Side Token Validation",
-      "category": "Client Portal",
-      "visual": "none",
-      "note": "server-side check; the visible result is the portal screens"
     },
     {
       "id": "token-generator",
@@ -164,55 +136,6 @@
         "book-18s",
         "hero-30s"
       ]
-    },
-    {
-      "id": "calendly-removed",
-      "title": "Calendly Removed",
-      "category": "Marketplace Platform",
-      "visual": "none",
-      "note": "a removal, covered by Native Operator Scheduling"
-    },
-    {
-      "id": "content-security-policy",
-      "title": "Content Security Policy",
-      "category": "Security & Infrastructure",
-      "visual": "none",
-      "note": "response headers"
-    },
-    {
-      "id": "no-store-routes",
-      "title": "No-Store Routes",
-      "category": "Security & Infrastructure",
-      "visual": "none",
-      "note": "cache headers"
-    },
-    {
-      "id": "modular-javascript",
-      "title": "Modular JavaScript",
-      "category": "Security & Infrastructure",
-      "visual": "none",
-      "note": "tech stack"
-    },
-    {
-      "id": "docker-netlify-parity",
-      "title": "Docker/Netlify Parity",
-      "category": "Security & Infrastructure",
-      "visual": "none",
-      "note": "build/deploy detail"
-    },
-    {
-      "id": "docker-validation",
-      "title": "Docker Validation",
-      "category": "Security & Infrastructure",
-      "visual": "none",
-      "note": "test tooling"
-    },
-    {
-      "id": "netlify-forms",
-      "title": "Netlify Forms",
-      "category": "Security & Infrastructure",
-      "visual": "none",
-      "note": "claimed but not in the code: the contact form was removed (tests/site.spec.ts)"
     }
   ],
   "spots": [

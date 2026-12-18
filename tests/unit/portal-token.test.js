@@ -5,8 +5,6 @@ import {
     verifyPortalToken,
     generateSessionToken,
     verifySessionToken,
-    generateSignedDownloadToken,
-    verifySignedDownloadToken,
 } from '../../netlify/functions/utils/portal.js';
 
 const SALT = 'test-salt-do-not-use-in-prod';
@@ -32,6 +30,24 @@ describe('portal token (HMAC-SHA256, fail-closed)', () => {
     });
 
     describe('verifyPortalToken', () => {
+        it.each([
+            ['a suffixed expiry', (a, b, s) => `${a}.${b}abc.${s}`],
+            ['a leading-zero expiry', (a, b, s) => `${a}.0${b}.${s}`],
+            ['a decimal expiry', (a, b, s) => `${a}.${b}.0.${s}`],
+            ['a decimal-fraction expiry', (a, b, s) => `${a}.${b}.5.${s}`],
+            ['a plus-signed expiry', (a, b, s) => `${a}.+${b}.${s}`],
+        ])('rejects %s even though parseInt would accept it', (_l, mutate) => {
+            const [a, b, s] = generatePortalToken('client-1', 30, SALT).split('.');
+            expect(verifyPortalToken(mutate(a, b, s), SALT).valid).toBe(false);
+        });
+
+        it('returns one canonical spelling, lowercasing the signature', () => {
+            const [a, b, s] = generatePortalToken('client-1', 30, SALT).split('.');
+            const r = verifyPortalToken(`${a}.${b}.${s.toUpperCase()}`, SALT);
+            expect(r.valid).toBe(true);
+            expect(r.canonical).toBe(`${a}.${b}.${s}`);
+        });
+
         it('fails closed when the salt is missing, even for an otherwise valid token', () => {
             const token = generatePortalToken('client-1', 30, SALT);
             const result = verifyPortalToken(token, undefined);
@@ -166,72 +182,6 @@ describe('session token (CWE-598 fix: exchanged for the access code at login)', 
         it('an access code never validates as a session token (domain separation)', () => {
             const accessToken = generatePortalToken('client-1', 30, SALT);
             expect(verifySessionToken(accessToken, SALT).valid).toBe(false);
-        });
-    });
-});
-
-describe('signed download token (time-bound, single-file-scoped)', () => {
-    describe('generateSignedDownloadToken', () => {
-        it('throws when no salt is provided', () => {
-            expect(() => generateSignedDownloadToken('client-1', 'file-1', undefined)).toThrow(/PORTAL_SALT/);
-        });
-
-        it('throws when clientId or fileId is missing', () => {
-            expect(() => generateSignedDownloadToken('', 'file-1', SALT)).toThrow(/clientId/);
-            expect(() => generateSignedDownloadToken('client-1', '', SALT)).toThrow(/clientId/);
-        });
-
-        it('produces a dl.<clientB64>.<fileB64>.<expiry>.<signature> token', () => {
-            const { token } = generateSignedDownloadToken('client-1', 'aerial-waterfront', SALT);
-            const parts = token.split('.');
-            expect(parts).toHaveLength(5);
-            expect(parts[0]).toBe('dl');
-            expect(parts[4]).toHaveLength(64);
-        });
-
-        it('defaults to a short (5 minute) TTL', () => {
-            const { expiresAt } = generateSignedDownloadToken('client-1', 'file-1', SALT);
-            const secondsUntilExpiry = expiresAt - Math.floor(Date.now() / 1000);
-            expect(secondsUntilExpiry).toBeLessThanOrEqual(300);
-            expect(secondsUntilExpiry).toBeGreaterThan(250);
-        });
-    });
-
-    describe('verifySignedDownloadToken', () => {
-        it('fails closed when the salt is missing', () => {
-            const { token } = generateSignedDownloadToken('client-1', 'file-1', SALT);
-            expect(verifySignedDownloadToken(token, undefined)).toEqual({ valid: false, reason: 'not_configured' });
-        });
-
-        it('accepts a freshly generated token and recovers client id + file id', () => {
-            const { token } = generateSignedDownloadToken('wedding-johnson', 'aerial-waterfront', SALT);
-            const result = verifySignedDownloadToken(token, SALT);
-            expect(result.valid).toBe(true);
-            expect(result.clientId).toBe('wedding-johnson');
-            expect(result.fileId).toBe('aerial-waterfront');
-        });
-
-        it('rejects an expired download link', () => {
-            const { token } = generateSignedDownloadToken('client-1', 'file-1', SALT, -10);
-            const result = verifySignedDownloadToken(token, SALT);
-            expect(result.valid).toBe(false);
-            expect(result.reason).toBe('expired');
-        });
-
-        it('rejects a token forged for a different file', () => {
-            const { token } = generateSignedDownloadToken('client-1', 'file-1', SALT);
-            const [prefix, clientB64, , expiry, signature] = token.split('.');
-            const forgedFileB64 = Buffer.from('file-2').toString('base64url');
-            const forged = `${prefix}.${clientB64}.${forgedFileB64}.${expiry}.${signature}`;
-            const result = verifySignedDownloadToken(forged, SALT);
-            expect(result.valid).toBe(false);
-            expect(result.reason).toBe('invalid_signature');
-        });
-
-        it('rejects malformed input', () => {
-            expect(verifySignedDownloadToken('', SALT).reason).toBe('malformed');
-            expect(verifySignedDownloadToken('not-a-download-token', SALT).reason).toBe('malformed');
-            expect(verifySignedDownloadToken(null, SALT).reason).toBe('malformed');
         });
     });
 });

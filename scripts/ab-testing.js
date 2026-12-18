@@ -88,7 +88,8 @@ function applyCtaVariant(config) {
     const value = variants[variantKey];
     if (!value) return;
 
-    document.querySelectorAll('[data-experiment-cta], .hero-content .cta-text').forEach(el => {
+    // Target only the primary CTA button (registration), not the secondary gallery link
+    document.querySelectorAll('.hero-content .cta-button:first-child .cta-text, [data-experiment-cta]').forEach(el => {
         el.textContent = value;
         el.dataset.experimentVariant = variantKey;
         el.dataset.experimentId = id;

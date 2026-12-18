@@ -5,7 +5,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // paths: PaymentIntent create on booking, cancel on decline, capture before the
 // job is marked completed, and payout + invoice after capture.
 const sqlMock = vi.fn();
-vi.mock('../../netlify/functions/utils/db.js', () => ({ sql: sqlMock }));
+const transactionMock = vi.fn();
+vi.mock('../../netlify/functions/utils/db.js', () => ({
+  sql: Object.assign(sqlMock, { transaction: transactionMock }),
+}));
 
 const requireAuthMock = vi.fn();
 vi.mock('../../netlify/functions/utils/auth.js', () => ({ requireAuth: requireAuthMock }));
@@ -21,7 +24,7 @@ const emailMocks = {
 vi.mock('../../netlify/functions/utils/email.js', () => emailMocks);
 
 const stripeMock = {
-  paymentIntents: { create: vi.fn(), cancel: vi.fn(), capture: vi.fn() },
+  paymentIntents: { create: vi.fn(), cancel: vi.fn(), capture: vi.fn(), retrieve: vi.fn() },
   transfers: { create: vi.fn() },
   customers: { create: vi.fn() },
   invoices: { create: vi.fn(), finalizeInvoice: vi.fn(), pay: vi.fn() },
@@ -94,6 +97,8 @@ beforeEach(() => {
   responses = [];
   stripeState.client = stripeMock;
   sqlMock.mockClear();
+  // sql.transaction(fn): fn builds the queries; the mock runs them and returns every result.
+  transactionMock.mockReset().mockImplementation(async (fn) => Promise.all(fn(sqlMock)));
   requireAuthMock.mockReset();
   availabilityMock.mockReset().mockResolvedValue({ ok: true });
   for (const fn of Object.values(emailMocks)) fn.mockReset().mockResolvedValue(undefined);
@@ -117,7 +122,7 @@ describe('routing', () => {
     requireAuthMock.mockResolvedValue(null);
     for (const [method, path] of [
       ['GET', ''], ['POST', ''], ['GET', `/${BOOKING_ID}`],
-      ['POST', `/${BOOKING_ID}/confirm`], ['POST', `/${BOOKING_ID}/decline`], ['POST', `/${BOOKING_ID}/complete`],
+      ['POST', `/${BOOKING_ID}/confirm`], ['POST', `/${BOOKING_ID}/decline`], ['POST', `/${BOOKING_ID}/complete`], ['POST', `/${BOOKING_ID}/cancel`],
     ]) {
       expect((await call(method, path, method === 'POST' ? {} : undefined)).status).toBe(401);
     }
@@ -148,7 +153,7 @@ describe('GET /api/bookings and /api/bookings/:id', () => {
 describe('POST /api/bookings (create)', () => {
   const body = { job_id: JOB_ID, operator_id: OPERATOR.id, total_cents: 10000, scheduled_at: '2027-03-01T15:00:00Z', duration_hours: 2 };
   const happyResponses = () => [
-    [/FROM operator_profiles WHERE user_id = \? AND verification_status/, [{ id: 'profile-1' }]],
+    [/FROM operator_profiles WHERE user_id = \? AND verification_status/, [{ id: 'profile-1', hourly_rate_cents: 5000, base_rate_cents: 3000 }]],
     [/^UPDATE jobs SET status = 'booked'/, [{ id: JOB_ID, status: 'booked' }]],
     [/^INSERT INTO bookings/, [{ ...baseBooking, stripe_payment_intent_id: null }]],
   ];
@@ -163,13 +168,75 @@ describe('POST /api/bookings (create)', () => {
   it.each([
     ['invalid JSON', 'not json', 400],
     ['missing fields', { job_id: JOB_ID }, 400],
-    ['a non-integer amount', { ...body, total_cents: 10.5 }, 400],
-    ['a negative amount', { ...body, total_cents: -5 }, 400],
-    ['an amount past int4', { ...body, total_cents: 2_147_483_648 }, 400],
-    ['under Stripe\'s 50-cent minimum', { ...body, total_cents: 49 }, 422],
+    ['a non-positive duration', { ...body, duration_hours: -2 }, 400],
+    ['an absurd duration', { ...body, duration_hours: 1000 }, 400],
   ])('rejects %s', async (_label, payload, status) => {
     expect((await call('POST', '', payload)).status).toBe(status);
     expect(stripeMock.paymentIntents.create).not.toHaveBeenCalled();
+  });
+
+  describe('server-side pricing', () => {
+    const insertValues = () => queries().find((q) => /^INSERT INTO bookings/.test(q.text)).values;
+    const setup = (op) => {
+      responses = happyResponses();
+      responses[0] = [responses[0][0], [{ id: 'profile-1', ...op }]];
+      // Echo the priced values the handler inserted, like the database would.
+      responses[2] = [responses[2][0], (v) => [{ ...baseBooking, stripe_payment_intent_id: null, total_cents: v[v.length - 3] }]];
+      stripeMock.paymentIntents.create.mockResolvedValue({ id: 'pi_new', client_secret: 's' });
+    };
+    const both = { hourly_rate_cents: 5000, base_rate_cents: 3000 };
+
+    it.each([
+      ['hourly rate x hours', both, { duration_hours: 2.5 }, 12500],
+      ['hours given as a numeric string', both, { duration_hours: '2' }, 10000],
+      ['base rate when the operator has no hourly rate', { hourly_rate_cents: null, base_rate_cents: 3000 }, { duration_hours: null }, 3000],
+    ])('prices from %s', async (_label, op, extra, expected) => {
+      setup(op);
+      const res = await call('POST', '', { ...body, ...extra });
+      expect(res.status).toBe(201);
+      const v = insertValues();
+      expect(v.slice(-3)).toEqual([expected, Math.round(expected * 0.15), expected - Math.round(expected * 0.15)]);
+      expect(stripeMock.paymentIntents.create.mock.calls[0][0].amount).toBe(expected);
+    });
+
+    it('stores duration_hours as a finite number', async () => {
+      setup(both);
+      await call('POST', '', { ...body, duration_hours: '1.5' });
+      expect(insertValues()).toContain(1.5);
+    });
+
+    it('requires duration_hours when the operator bills hourly', async () => {
+      setup(both);
+      const res = await call('POST', '', { ...body, duration_hours: null });
+      expect(res.status).toBe(400);
+      expect(ran(/^UPDATE jobs/)).toBe(false);
+    });
+
+    it.each(['abc', 'Infinity', 0, -1])('rejects duration_hours %s', async (duration_hours) => {
+      setup(both);
+      expect((await call('POST', '', { ...body, duration_hours })).status).toBe(400);
+    });
+
+    it.each([1, 49, 999999999, -5, 10.5])('ignores a client-supplied total of %s', async (total_cents) => {
+      setup(both);
+      const res = await call('POST', '', { ...body, total_cents });
+      expect(res.status).toBe(201);
+      expect(insertValues().slice(-3)[0]).toBe(10000);
+    });
+
+    it('does not price from the job budget when the operator has no rates', async () => {
+      setup({ hourly_rate_cents: null, base_rate_cents: null });
+      const res = await call('POST', '', { ...body, budget_cents: 20000 });
+      expect(res.status).toBe(422);
+      expect(ran(/budget_cents/)).toBe(false);
+      expect(ran(/^UPDATE jobs/)).toBe(false);
+    });
+
+    it('422s under the minimum charge when payments are enabled', async () => {
+      setup({ hourly_rate_cents: null, base_rate_cents: 20 });
+      expect((await call('POST', '', body)).status).toBe(422);
+      expect(ran(/^INSERT INTO bookings/)).toBe(false);
+    });
   });
 
   it('409s when the operator is not verified', async () => {
@@ -188,6 +255,7 @@ describe('POST /api/bookings (create)', () => {
 
   it('treats blank scheduled_at/duration_hours as not provided', async () => {
     responses = happyResponses();
+    responses[0] = [responses[0][0], [{ id: 'profile-1', hourly_rate_cents: null, base_rate_cents: 3000 }]];
     stripeMock.paymentIntents.create.mockResolvedValue({ id: 'pi_new', client_secret: 'secret_new' });
     await call('POST', '', { ...body, scheduled_at: '', duration_hours: '' });
     expect(availabilityMock).toHaveBeenCalledWith(OPERATOR.id, null, null);
@@ -243,7 +311,7 @@ describe('POST /api/bookings (create)', () => {
   it('skips payments entirely when Stripe is not configured', async () => {
     stripeState.client = null;
     responses = happyResponses();
-    const res = await call('POST', '', { ...body, total_cents: 20 });
+    const res = await call('POST', '', body);
     expect(res.status).toBe(201);
     expect(res.body.stripe_client_secret).toBeNull();
     expect(ran(/stripe_payment_intent_id/)).toBe(false);
@@ -287,6 +355,13 @@ describe('POST /api/bookings/:id/confirm', () => {
     expect(res.body.status).toBe('confirmed');
     expect(emailMocks.sendBookingConfirmedEmail).toHaveBeenCalledWith('cora@example.com', { title: 'Roof survey' }, OPERATOR.name);
     for (const fn of allStripeFns()) expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('409s when payment setup has not finished', async () => {
+    requireAuthMock.mockResolvedValue(OPERATOR);
+    responses = [[/^SELECT \* FROM bookings WHERE id/, [{ ...baseBooking, stripe_payment_intent_id: null }]]];
+    expect((await call('POST', `/${BOOKING_ID}/confirm`)).status).toBe(409);
+    expect(ran(/SET status = 'confirmed'/)).toBe(false);
   });
 
   it('409s when the booking is no longer pending', async () => {
@@ -356,7 +431,7 @@ describe('POST /api/bookings/:id/decline', () => {
 });
 
 describe('POST /api/bookings/:id/complete', () => {
-  const completeResponses = ({ booking = baseBooking, opProfile = { stripe_account_id: 'acct_op', stripe_onboarded: true }, customerId = null } = {}) => [
+  const completeResponses = ({ booking = { ...baseBooking, status: 'confirmed' }, opProfile = { stripe_account_id: 'acct_op', stripe_onboarded: true }, customerId = null } = {}) => [
     [/^SELECT b\.\*, j\.status AS job_status/, [{ ...booking, job_status: 'booked' }]],
     [/^UPDATE bookings SET status = 'completed'/, [{ ...booking, status: 'completed' }]],
     [/FROM operator_profiles WHERE user_id/, opProfile ? [opProfile] : []],
@@ -404,7 +479,7 @@ describe('POST /api/bookings/:id/complete', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('completed');
-    expect(stripeMock.paymentIntents.capture).toHaveBeenCalledWith('pi_123');
+    expect(stripeMock.paymentIntents.capture).toHaveBeenCalledWith('pi_123', {}, { idempotencyKey: `capture-${BOOKING_ID}-0` });
     expect(stripeMock.paymentIntents.capture.mock.invocationCallOrder[0])
       .toBeLessThan(callOrderOfQuery(/^UPDATE jobs SET status = 'completed'/));
 
@@ -432,18 +507,98 @@ describe('POST /api/bookings/:id/complete', () => {
     expect(emailMocks.sendBookingCompletedEmail).toHaveBeenCalledWith('otto@example.com', OPERATOR.name, { title: 'Roof survey' }, 8500);
   });
 
-  it('marks the booking disputed and leaves the job alone when capture fails', async () => {
+  it('moves to capture_failed, not completed or disputed, and leaves the job alone when capture fails', async () => {
     responses = completeResponses();
     stripeMock.paymentIntents.capture.mockRejectedValue(new Error('authorization expired'));
 
     const res = await call('POST', `/${BOOKING_ID}/complete`);
 
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe('disputed');
-    expect(ran(/^UPDATE bookings SET status = 'disputed'/)).toBe(true);
+    expect(res.status).toBe(402);
+    expect(res.body.booking.status).toBe('capture_failed');
+    expect(ran(/^UPDATE bookings SET status = 'capture_failed'/)).toBe(true);
+    expect(ran(/'disputed'/)).toBe(false);
     expect(ran(/^UPDATE jobs/)).toBe(false);
     expect(stripeMock.transfers.create).not.toHaveBeenCalled();
     expect(payoutStatuses()).toEqual([]);
+  });
+
+  it('keys each capture attempt separately so a retry is never a replay of the failed one', async () => {
+    const attemptRow = (n) => completeResponses({ booking: { ...baseBooking, status: 'capture_failed', capture_attempts: n } });
+    stripeMock.paymentIntents.capture.mockRejectedValueOnce(new Error('declined')).mockResolvedValue({ id: 'pi_123', latest_charge: 'ch_123' });
+    stripeMock.paymentIntents.retrieve.mockResolvedValue({ id: 'pi_123', status: 'requires_capture' });
+    responses = attemptRow(1);
+    expect((await call('POST', `/${BOOKING_ID}/complete`)).status).toBe(402);
+    responses = attemptRow(2);
+    expect((await call('POST', `/${BOOKING_ID}/complete`)).status).toBe(200);
+    const keys = stripeMock.paymentIntents.capture.mock.calls.map((c) => c[2].idempotencyKey);
+    expect(keys).toEqual([`capture-${BOOKING_ID}-1`, `capture-${BOOKING_ID}-2`]);
+  });
+
+  it('increments the attempt counter atomically in the claiming update', async () => {
+    responses = completeResponses();
+    await call('POST', `/${BOOKING_ID}/complete`);
+    expect(queries().find((q) => /^UPDATE bookings SET status = 'completed'/.test(q.text)).text)
+      .toMatch(/capture_attempts = capture_attempts \+ 1/);
+  });
+
+  it('treats a capture error as success when the PaymentIntent already succeeded', async () => {
+    responses = completeResponses();
+    stripeMock.paymentIntents.capture.mockRejectedValue(new Error('already captured'));
+    stripeMock.paymentIntents.retrieve.mockResolvedValue({ id: 'pi_123', status: 'succeeded', latest_charge: 'ch_123' });
+    const res = await call('POST', `/${BOOKING_ID}/complete`);
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('completed');
+    expect(ran(/^UPDATE bookings SET status = 'capture_failed'/)).toBe(false);
+    expect(stripeMock.transfers.create).toHaveBeenCalled();
+  });
+
+  it('still fails when the PaymentIntent has not succeeded', async () => {
+    responses = completeResponses();
+    stripeMock.paymentIntents.capture.mockRejectedValue(new Error('expired'));
+    stripeMock.paymentIntents.retrieve.mockResolvedValue({ id: 'pi_123', status: 'requires_payment_method' });
+    expect((await call('POST', `/${BOOKING_ID}/complete`)).status).toBe(402);
+  });
+
+  it('treats a null capture result as a failure when payments are enabled', async () => {
+    responses = completeResponses();
+    stripeMock.paymentIntents.capture.mockResolvedValue(null);
+    const res = await call('POST', `/${BOOKING_ID}/complete`);
+    expect(res.status).toBe(402);
+    expect(ran(/^UPDATE bookings SET status = 'capture_failed'/)).toBe(true);
+    expect(ran(/^UPDATE jobs/)).toBe(false);
+  });
+
+  it('refuses completion without a PaymentIntent when payments are enabled', async () => {
+    responses = completeResponses({ booking: { ...baseBooking, status: 'confirmed', stripe_payment_intent_id: null } });
+    const res = await call('POST', `/${BOOKING_ID}/complete`);
+    expect(res.status).toBe(409);
+    expect(ran(/^UPDATE bookings SET status = 'completed'/)).toBe(false);
+    expect(ran(/^UPDATE jobs/)).toBe(false);
+  });
+
+  // [status, completion allowed]
+  it.each([
+    ['pending', false],
+    ['confirmed', true],
+    ['in_progress', true],
+    ['capture_failed', true],
+    ['completed', false],
+    ['cancelled', false],
+    ['disputed', false],
+  ])('booking status %s -> completion allowed: %s', async (status, allowed) => {
+    responses = completeResponses({ booking: { ...baseBooking, status } });
+    const res = await call('POST', `/${BOOKING_ID}/complete`);
+    expect(res.status).toBe(allowed ? 200 : 409);
+    expect(ran(/^UPDATE bookings SET status = 'completed'/)).toBe(allowed);
+    expect(stripeMock.paymentIntents.capture).toHaveBeenCalledTimes(allowed ? 1 : 0);
+  });
+
+  it('retries a capture_failed booking through to completion', async () => {
+    responses = completeResponses({ booking: { ...baseBooking, status: 'capture_failed' } });
+    const res = await call('POST', `/${BOOKING_ID}/complete`);
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('completed');
+    expect(ran(/^UPDATE jobs SET status = 'completed'/)).toBe(true);
   });
 
   it('keeps the completion but marks payout failed when the transfer fails', async () => {
@@ -483,8 +638,9 @@ describe('POST /api/bookings/:id/complete', () => {
     expect(stripeMock.invoices.create.mock.calls[0][0].customer).toBe('cus_existing');
   });
 
-  it('completes the job without any payment calls when the booking has no PaymentIntent', async () => {
-    responses = completeResponses({ booking: { ...baseBooking, stripe_payment_intent_id: null } });
+  it('completes the job without any payment calls when payments are off and the booking has no PaymentIntent', async () => {
+    stripeState.client = null;
+    responses = completeResponses({ booking: { ...baseBooking, status: 'confirmed', stripe_payment_intent_id: null } });
     const res = await call('POST', `/${BOOKING_ID}/complete`);
     expect(res.status).toBe(200);
     expect(ran(/^UPDATE jobs SET status = 'completed'/)).toBe(true);
@@ -498,5 +654,188 @@ describe('POST /api/bookings/:id/complete', () => {
     expect((await call('POST', `/${BOOKING_ID}/complete`)).status).toBe(200);
     expect(ran(/^UPDATE jobs SET status = 'completed'/)).toBe(true);
     expect(payoutStatuses()).toEqual([]);
+  });
+});
+
+describe('POST /api/bookings/:id/cancel (exit from capture_failed / release_failed)', () => {
+  const failed = { ...baseBooking, status: 'capture_failed' };
+  const cancelResponses = (from = failed) => [
+    [/^SELECT \* FROM bookings WHERE id/, [from]],
+    [/^UPDATE bookings SET status = 'cancelling'/, [{ ...from, status: 'cancelling' }]],
+    [/^UPDATE bookings SET status = 'cancelled'/, [{ ...from, status: 'cancelled' }]],
+    [/^UPDATE bookings SET status = 'release_failed'/, [{ ...from, status: 'release_failed' }]],
+    [/^UPDATE jobs SET status = 'open'/, [{ id: JOB_ID, status: 'open' }]],
+  ];
+  const completedResponses = (from) => [
+    [/^SELECT \* FROM bookings WHERE id/, [from]],
+    [/^UPDATE bookings SET status = 'cancelling'/, [{ ...from, status: 'cancelling' }]],
+    [/^UPDATE bookings SET status = 'completed'/, [{ ...from, status: 'completed' }]],
+    [/FROM operator_profiles WHERE user_id/, [{ stripe_account_id: 'acct_op', stripe_onboarded: true }]],
+  ];
+  const captured = () => {
+    stripeMock.paymentIntents.retrieve.mockResolvedValue({ id: 'pi_123', status: 'succeeded', latest_charge: 'ch_123' });
+    stripeMock.transfers.create.mockResolvedValue({ id: 'tr_1' });
+    stripeMock.customers.create.mockResolvedValue({ id: 'cus_1' });
+    stripeMock.invoices.create.mockResolvedValue({ id: 'in_1' });
+    stripeMock.invoices.finalizeInvoice.mockResolvedValue({ id: 'in_1' });
+  };
+
+  beforeEach(() => {
+    stripeMock.paymentIntents.retrieve.mockResolvedValue({ id: 'pi_123', status: 'requires_capture' });
+    stripeMock.paymentIntents.cancel.mockResolvedValue({ id: 'pi_123', status: 'canceled' });
+  });
+
+  it.each([[CLIENT, 200], [ADMIN, 200], [OPERATOR, 403], [OTHER_OPERATOR, 403]])('as %o -> %i', async (user, status) => {
+    requireAuthMock.mockResolvedValue(user);
+    responses = cancelResponses();
+    expect((await call('POST', `/${BOOKING_ID}/cancel`)).status).toBe(status);
+  });
+
+  it('claims the row as cancelling before it checks the payment', async () => {
+    requireAuthMock.mockResolvedValue(CLIENT);
+    responses = cancelResponses();
+    await call('POST', `/${BOOKING_ID}/cancel`);
+    const claim = queries().find((q) => /^UPDATE bookings SET status = 'cancelling'/.test(q.text));
+    expect(claim.values).toContain('capture_failed');
+    expect(callOrderOfQuery(/^UPDATE bookings SET status = 'cancelling'/))
+      .toBeLessThan(stripeMock.paymentIntents.retrieve.mock.invocationCallOrder[0]);
+  });
+
+  it('cancels the booking and reopens the job in one transaction, after releasing the hold', async () => {
+    requireAuthMock.mockResolvedValue(CLIENT);
+    responses = cancelResponses();
+    const res = await call('POST', `/${BOOKING_ID}/cancel`);
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('cancelled');
+    expect(transactionMock).toHaveBeenCalledTimes(1);
+    expect(queries().find((q) => /^UPDATE bookings SET status = 'cancelled'/.test(q.text)).text).toMatch(/status = 'cancelling'/);
+    expect(ran(/^UPDATE jobs SET status = 'open'/)).toBe(true);
+    expect(stripeMock.paymentIntents.cancel).toHaveBeenCalledWith('pi_123');
+    expect(stripeMock.paymentIntents.cancel.mock.invocationCallOrder[0])
+      .toBeLessThan(callOrderOfQuery(/^UPDATE bookings SET status = 'cancelled'/));
+  });
+
+  it('409s when another request claimed the row first, without touching Stripe', async () => {
+    requireAuthMock.mockResolvedValue(CLIENT);
+    responses = [[/^SELECT \* FROM bookings WHERE id/, [failed]]];
+    expect((await call('POST', `/${BOOKING_ID}/cancel`)).status).toBe(409);
+    expect(stripeMock.paymentIntents.retrieve).not.toHaveBeenCalled();
+    expect(stripeMock.paymentIntents.cancel).not.toHaveBeenCalled();
+  });
+
+  it('409s for a booking that is not cancellable, before touching Stripe', async () => {
+    requireAuthMock.mockResolvedValue(CLIENT);
+    responses = [[/^SELECT \* FROM bookings WHERE id/, [{ ...baseBooking, status: 'confirmed' }]]];
+    expect((await call('POST', `/${BOOKING_ID}/cancel`)).status).toBe(409);
+    expect(ran(/^UPDATE/)).toBe(false);
+    expect(stripeMock.paymentIntents.retrieve).not.toHaveBeenCalled();
+  });
+
+  it('reconciles to completed, never reopening the job, when the funds were captured', async () => {
+    requireAuthMock.mockResolvedValue(CLIENT);
+    responses = completedResponses(failed);
+    captured();
+    const res = await call('POST', `/${BOOKING_ID}/cancel`);
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('completed');
+    expect(queries().find((q) => /^UPDATE bookings SET status = 'completed'/.test(q.text)).text).toMatch(/status = 'cancelling'/);
+    expect(ran(/^UPDATE bookings SET status = 'cancelled'/)).toBe(false);
+    expect(ran(/SET status = 'open'/)).toBe(false);
+    expect(ran(/^UPDATE jobs SET status = 'completed'/)).toBe(true);
+    expect(stripeMock.paymentIntents.cancel).not.toHaveBeenCalled();
+  });
+
+  it('reconciles from release_failed to completed when the funds were captured', async () => {
+    requireAuthMock.mockResolvedValue(CLIENT);
+    responses = completedResponses({ ...baseBooking, status: 'release_failed' });
+    captured();
+    const res = await call('POST', `/${BOOKING_ID}/cancel`);
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('completed');
+  });
+
+  it('503s and restores the prior status when the PaymentIntent cannot be retrieved', async () => {
+    requireAuthMock.mockResolvedValue(CLIENT);
+    responses = cancelResponses();
+    stripeMock.paymentIntents.retrieve.mockRejectedValue(new Error('network'));
+    const res = await call('POST', `/${BOOKING_ID}/cancel`);
+    expect(res.status).toBe(503);
+    const restore = queries().find((q) => /^UPDATE bookings SET status = \? WHERE id = \? AND status = 'cancelling'/.test(q.text));
+    expect(restore.values[0]).toBe('capture_failed');
+    expect(ran(/^UPDATE bookings SET status = 'cancelled'/)).toBe(false);
+    expect(stripeMock.paymentIntents.cancel).not.toHaveBeenCalled();
+  });
+
+  it('marks release_failed and returns 402 when releasing the hold fails, leaving the job booked', async () => {
+    requireAuthMock.mockResolvedValue(CLIENT);
+    responses = cancelResponses();
+    stripeMock.paymentIntents.cancel.mockRejectedValue(new Error('stripe cancel failed'));
+    const res = await call('POST', `/${BOOKING_ID}/cancel`);
+    expect(res.status).toBe(402);
+    expect(res.body.booking.status).toBe('release_failed');
+    expect(ran(/^UPDATE bookings SET status = 'cancelled'/)).toBe(false);
+    expect(ran(/^UPDATE jobs SET status = 'open'/)).toBe(false);
+    expect(transactionMock).not.toHaveBeenCalled();
+  });
+
+  it('retries from release_failed and does not release a hold that is already canceled', async () => {
+    requireAuthMock.mockResolvedValue(CLIENT);
+    responses = cancelResponses({ ...baseBooking, status: 'release_failed' });
+    stripeMock.paymentIntents.retrieve.mockResolvedValue({ id: 'pi_123', status: 'canceled' });
+    const res = await call('POST', `/${BOOKING_ID}/cancel`);
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('cancelled');
+    expect(stripeMock.paymentIntents.cancel).not.toHaveBeenCalled();
+  });
+
+  it('re-claims a stale cancelling row left by an interrupted attempt and finishes the cancellation', async () => {
+    requireAuthMock.mockResolvedValue(CLIENT);
+    responses = cancelResponses({ ...baseBooking, status: 'cancelling' });
+    const res = await call('POST', `/${BOOKING_ID}/cancel`);
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('cancelled');
+    const claim = queries().find((q) => /^UPDATE bookings SET status = 'cancelling'/.test(q.text));
+    expect(claim.text).toMatch(/updated_at < NOW\(\)/);
+    expect(claim.values).toContain('2 minutes');
+    expect(stripeMock.paymentIntents.retrieve.mock.invocationCallOrder[0])
+      .toBeLessThan(callOrderOfQuery(/^UPDATE bookings SET status = 'cancelled'/));
+  });
+
+  it('409s without touching Stripe while a fresh cancelling claim is still in progress', async () => {
+    requireAuthMock.mockResolvedValue(CLIENT);
+    responses = [[/^SELECT \* FROM bookings WHERE id/, [{ ...baseBooking, status: 'cancelling' }]]];
+    const res = await call('POST', `/${BOOKING_ID}/cancel`);
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(res.body)).toMatch(/already in progress/);
+    expect(stripeMock.paymentIntents.retrieve).not.toHaveBeenCalled();
+    expect(stripeMock.paymentIntents.cancel).not.toHaveBeenCalled();
+  });
+
+  it('restores a re-claimed row to release_failed (still cancellable) when Stripe cannot be reached', async () => {
+    requireAuthMock.mockResolvedValue(CLIENT);
+    responses = cancelResponses({ ...baseBooking, status: 'cancelling' });
+    stripeMock.paymentIntents.retrieve.mockRejectedValue(new Error('network'));
+    const res = await call('POST', `/${BOOKING_ID}/cancel`);
+    expect(res.status).toBe(503);
+    const restore = queries().find((q) => /^UPDATE bookings SET status = \? WHERE id = \? AND status = 'cancelling'/.test(q.text));
+    expect(restore.values[0]).toBe('release_failed');
+  });
+
+  it('500s and restores the prior status when the cancel transaction fails', async () => {
+    requireAuthMock.mockResolvedValue(CLIENT);
+    responses = cancelResponses();
+    transactionMock.mockRejectedValue(new Error('db down'));
+    const res = await call('POST', `/${BOOKING_ID}/cancel`);
+    expect(res.status).toBe(500);
+    const restore = queries().find((q) => /^UPDATE bookings SET status = \? WHERE id = \? AND status = 'cancelling'/.test(q.text));
+    expect(restore.values[0]).toBe('capture_failed');
+  });
+
+  it('never lets completion claim a booking that is being cancelled', async () => {
+    requireAuthMock.mockResolvedValue(CLIENT);
+    responses = [[/^SELECT b\.\*, j\.status/, [{ ...baseBooking, status: 'cancelling' }]]];
+    const res = await call('POST', `/${BOOKING_ID}/complete`);
+    expect(res.status).toBe(409);
+    expect(ran(/^UPDATE bookings SET status = 'completed'/)).toBe(false);
   });
 });
