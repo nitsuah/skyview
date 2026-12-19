@@ -57,10 +57,11 @@ let converted = 0;
 let skipped = 0;
 let failed = 0;
 
+// Reviewed false positive: `file` comes from readdirSync(inputDir), not user input.
 const conversions = imageFiles.map(async (file) => {
-    const inputPath = path.join(inputDir, file);
+    const inputPath = path.join(inputDir, file); // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     const outputFile = file.replace(/\.(jpg|jpeg|png)$/i, '.webp');
-    const outputPath = path.join(inputDir, outputFile);
+    const outputPath = path.join(inputDir, outputFile); // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
     
     // Skip if WebP already exists
     if (fs.existsSync(outputPath)) {
