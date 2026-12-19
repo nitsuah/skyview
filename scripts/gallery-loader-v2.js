@@ -162,7 +162,7 @@ export async function loadGallery({ respectSeason = false } = {}) {
             .sort((a, b) => (a.displayOrder ?? 50) - (b.displayOrder ?? 50));
 
         const items = activeItems.filter(item => isVideo(item) || !posterSources.has(item.src));
-        console.log(`📸 Loaded ${items.length} gallery items:`, items.map(i => i.src));
+        console.log('📸 Loaded %d gallery items:', items.length, items.map(i => i.src));
 
         // Clear existing static items
         galleryGrid.innerHTML = '';

@@ -33,7 +33,7 @@ export default async (req, context) => {
         await sendCertExpiryWarning(op.email, op.name, op.days_left, op.faa_cert_number)
         warned++
       } catch (err) {
-        console.error(`  [cron-cert-expiry] Failed to warn ${op.email}:`, err.message)
+        console.error('  [cron-cert-expiry] Failed to warn %s: %s', op.email, err.message)
       }
     }
   } catch (err) {
