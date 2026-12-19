@@ -125,7 +125,7 @@ async function migrate() {
         if (isIdempotent) {
           skipped++
         } else {
-          console.error('\nMigration error in %s, statement %d:', file, i + 1, err.message)
+          console.error('\nMigration error in %s, statement %d: %s', file, i + 1, err.message)
           console.error('Statement preview:', stmt.slice(0, 200))
           process.exit(1)
         }
