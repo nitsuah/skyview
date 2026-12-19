@@ -73,7 +73,7 @@ export async function loadGallery() {
 
         const data = await response.json();
         const items = data.items || [];
-        console.log(`📸 Loaded ${items.length} gallery items:`, items.map(i => i.src));
+        console.log('📸 Loaded %d gallery items:', items.length, items.map(i => i.src));
 
         // Clear existing static items
         galleryGrid.innerHTML = '';

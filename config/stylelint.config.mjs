@@ -1,7 +1,7 @@
 /** @type {import('stylelint').Config} */
 export default {
     extends: ['stylelint-config-standard'],
-    ignoreFiles: ['node_modules/**', '**/node_modules/**', 'dist/**', '**/dist/**', 'build/**', 'coverage/**', 'playwright-report/**'],
+    ignoreFiles: ['node_modules/**', '**/node_modules/**', 'dist/**', '**/dist/**', 'build/**', 'coverage/**', 'playwright-report/**', 'platform/dist/**'],
     rules: {
         // BEM (block__element--modifier) and camelCase: these names are referenced
         // from the HTML and JS, so the rule follows the codebase.
