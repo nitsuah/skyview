@@ -1,0 +1,20 @@
+# Gitleaks fingerprints for findings in git history that are not credentials.
+# Every entry was reviewed individually (rule, file, commit):
+#  - docs/lighthouse-desktop.report.{html,json}: a saved Lighthouse report that records a
+#    third-party SDK request carrying that vendor's publishable client key. Publishable
+#    keys are sent to every browser by design.
+#  - promo/hero-30s/compose.html, promo/hero-30s-vert/compose.html: a demo client-portal
+#    token for the fictional client `demo-wedding`, shown on screen in the launch video.
+#    It is an HMAC output (the salt cannot be recovered from it) and expires 2027-02-14.
+# Format: <commit>:<file>:<rule>:<line>. Add new entries only after reviewing the finding.
+04076ed788df072461a8e8839eea989b35674082:promo/hero-30s/compose.html:generic-api-key:149
+3af52c078a0aea98a1a1d536c54b7a4bfb1a64f9:docs/lighthouse-desktop.report.html:generic-api-key:20
+3af52c078a0aea98a1a1d536c54b7a4bfb1a64f9:docs/lighthouse-desktop.report.json:generic-api-key:1989
+3af52c078a0aea98a1a1d536c54b7a4bfb1a64f9:docs/lighthouse-desktop.report.json:generic-api-key:2038
+3af52c078a0aea98a1a1d536c54b7a4bfb1a64f9:docs/lighthouse-desktop.report.json:generic-api-key:2054
+3af52c078a0aea98a1a1d536c54b7a4bfb1a64f9:docs/lighthouse-desktop.report.json:generic-api-key:3668
+3af52c078a0aea98a1a1d536c54b7a4bfb1a64f9:docs/lighthouse-desktop.report.json:generic-api-key:4970
+3af52c078a0aea98a1a1d536c54b7a4bfb1a64f9:docs/lighthouse-desktop.report.json:generic-api-key:4977
+3af52c078a0aea98a1a1d536c54b7a4bfb1a64f9:docs/lighthouse-desktop.report.json:generic-api-key:7498
+3af52c078a0aea98a1a1d536c54b7a4bfb1a64f9:docs/lighthouse-desktop.report.json:generic-api-key:9249
+3da2f3b9604cc8d8502f80082837d86d50f4e2af:promo/hero-30s-vert/compose.html:generic-api-key:151
