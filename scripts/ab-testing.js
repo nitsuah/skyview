@@ -116,6 +116,7 @@ export function initAbTesting() {
 
     if (Object.keys(assignments).length > 0) {
         window.dispatchEvent(new CustomEvent('skyview:experiments-applied', { detail: assignments }));
+        window.dispatchEvent(new CustomEvent('skyview:analytics', { detail: assignments }));
     }
 
     return assignments;
