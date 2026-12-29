@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Updated `semver` 6.3.1 to 6.3.2 in the `platform/` lockfile (dev-only, GHSA-rfgr-cjwv-66j6).
+
 ### Changed
 
 - CI: pin GitHub Actions to full commit SHAs, add Dependabot `cooldown` (7 days) for npm and github-actions, use printf-style format strings in console logging, and add narrowly-scoped justified `nosemgrep` comments for two reviewed false positives (canonical links flagged as missing SRI; `path.join` on `readdirSync` names), so the SAST scan on main passes.
