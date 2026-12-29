@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- CI: use the Playwright 1.66.1 image in the journeys workflow, to match the `@playwright/test` lockfile version. The 1.66.0 image has no matching browser, so every scheduled journey failed to start.
 - CI: pin GitHub Actions to full commit SHAs, add Dependabot `cooldown` (7 days) for npm and github-actions, use printf-style format strings in console logging, and add narrowly-scoped justified `nosemgrep` comments for two reviewed false positives (canonical links flagged as missing SRI; `path.join` on `readdirSync` names), so the SAST scan on main passes.
 - CI: add `.gitleaksignore` with reviewed fingerprints for 11 history findings (a saved Lighthouse report with a vendor publishable key, and a demo portal token shown in the launch video), so the full-history Gitleaks scan on main passes.
 - Split `tests/unit/api-bookings.test.js` (841 lines) into 7 endpoint-specific test files plus a shared setup module, resolving repo-health issue #346 (source files over 650 lines). Each new file is under 300 lines; all 78 tests pass with no behavior changes.
