@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Updated the locked `minimatch`, `tar` and `brace-expansion` versions to clear the `npm audit` findings (dev tooling only).
 - Updated `semver` 6.3.1 to 6.3.2 in the `platform/` lockfile (dev-only, GHSA-rfgr-cjwv-66j6).
 
 ### Changed
