@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Tests
+
+- A unit test now fails when a Playwright container image tag differs from the `@playwright/test` version in the lockfile (#335).
+
 ### Security
 
 - Updated the locked `minimatch`, `tar` and `brace-expansion` versions to clear the `npm audit` findings (dev tooling only).
