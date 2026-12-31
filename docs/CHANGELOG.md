@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Raised the `ws` override to 8.23.4 and the `glob` override to 15.0.14 to clear new `npm audit` findings.
+
 ### Tests
 
 - A unit test now fails when a Playwright container image tag differs from the `@playwright/test` version in the lockfile (#335).
