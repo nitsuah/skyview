@@ -1,5 +1,5 @@
 # Bugs
 
-> Generated from open `bot:journey` / `bot:review` issues in [nitsuah/skyview](https://github.com/nitsuah/skyview/issues). Don’t edit this file by hand: fix or close the issue. Updated 2027-01-01 by [the nightly journey run](https://github.com/nitsuah/skyview/actions/runs/53108591711).
+> Generated from open `bot:journey` / `bot:review` issues in [nitsuah/skyview](https://github.com/nitsuah/skyview/issues). Don’t edit this file by hand: fix or close the issue. Updated 2027-01-02 by [the nightly journey run](https://github.com/nitsuah/skyview/actions/runs/53267830504).
 
 No open bot issues. 🎉
